@@ -10,6 +10,7 @@ class ProductCreate(BaseModel):
     description: str | None = None
     price: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     stock: int = Field(default=0, ge=0)
+    category_id: UUID | None = None
 
 
 class ProductUpdate(BaseModel):
@@ -18,6 +19,7 @@ class ProductUpdate(BaseModel):
     price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     stock: int | None = Field(default=None, ge=0)
     is_active: bool | None = None
+    category_id: UUID | None = None
 
 
 class ProductRead(BaseModel):
@@ -25,6 +27,7 @@ class ProductRead(BaseModel):
 
     id: UUID
     booth_id: UUID
+    category_id: UUID | None
     name: str
     description: str | None
     price: Decimal
