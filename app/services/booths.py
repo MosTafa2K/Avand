@@ -1,13 +1,20 @@
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.booth import Booth
+from app.models.order import OrderItem
+from app.models.product import Product
 from app.models.vendor import Vendor
 from app.repositories.booths import BoothRepository
 from app.repositories.vendors import VendorRepository
 from app.schemas.booth import BoothCreate, BoothUpdate
+
+
+class ConflictError(Exception):
+    pass
 
 
 class BoothService:
@@ -17,10 +24,8 @@ class BoothService:
         self.vendors = VendorRepository(session)
 
     async def create(self, user_id: UUID, data: BoothCreate) -> Booth:
-        if await self.booths.get_by_slug(data.slug):
-            raise ConflictError("A booth with this slug already exists")
-
         try:
+            # await self.booths.get_by_slug(data.slug)
             vendor = await self.vendors.get_by_user_id(user_id)
 
             if vendor is None:
@@ -42,16 +47,11 @@ class BoothService:
 
         except IntegrityError as exc:
             await self.session.rollback()
+            print(str(exc))
             raise ConflictError("A booth with this slug already exists") from exc
 
     async def get(self, booth_id: UUID) -> Booth | None:
         booth = await self.booths.get(booth_id)
-
-        if booth is None:
-            return None
-        if not booth.is_active:
-            return False
-
         return booth
 
     async def list_booth(self, page: int, size: int, active_only: bool) -> tuple[list[Booth], int]:
@@ -89,8 +89,7 @@ class BoothService:
         updates = data.model_dump(exclude_unset=True)
 
         if "slug" in updates and updates["slug"] != booth.slug:
-            existing = await self.booths.get_by_slug(updates["slug"])
-            if existing is not None:
+            if await self.booths.get_by_slug(updates["slug"]) is not None:
                 raise ConflictError("A booth with this slug already exists")
 
         for field, value in updates.items():
@@ -105,18 +104,26 @@ class BoothService:
             await self.session.rollback()
             raise ConflictError("A booth with this slug already exists") from exc
 
-    async def delete(self, booth_id: UUID, user_id: UUID) -> None:
+    async def delete(self, booth_id: UUID, user_id: UUID) -> bool:
+        """Returns False if the booth does not exists."""
         booth = await self.booths.get(booth_id)
 
         if booth is None:
-            return None
+            return False
 
         vendor = await self.vendors.get_by_user_id(user_id)
 
         if vendor is None or booth.vendor_id != vendor.id:
             raise PermissionError("You do not own this booth")
 
+        has_orders = await self.session.scalar(
+            select(OrderItem.id)
+            .join(Product, Product.id == OrderItem.product_id)
+            .where(Product.booth_id == booth_id)
+            .limit(1)
+        )
+        if has_orders:
+            raise ConflictError("This booth has order history; deactivate it instead of deleting")
         await self.booths.delete(booth_id)
-
-class ConflictError(Exception):
-    pass
+        await self.session.commit()
+        return True
