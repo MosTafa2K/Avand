@@ -98,11 +98,19 @@ class ProductRepository:
                 average_rating.label("average_rating"),
                 sold_count.label("sold_count"),
             )
+            .join(Booth, Booth.id == Product.booth_id)
             .outerjoin(ratings, ratings.c.product_id == Product.id)
             .outerjoin(sales, sales.c.product_id == Product.id)
         )
 
-        count_query = select(func.count()).select_from(Product)
+        count_query = (
+            select(func.count())
+            .select_from(Product)
+            .join(
+                Booth,
+                Booth.id == Product.booth_id,
+            )
+        )
 
         conditions = []
 
@@ -136,6 +144,9 @@ class ProductRepository:
             query = query.where(*conditions)
             count_query = count_query.where(*conditions)
 
+        if min_rating is not None:
+            count_query = count_query.outerjoin(ratings, ratings.c.product_id == Product.id)
+
         sort_expression = {
             "price": Product.price,
             "sales": sold_count,
@@ -156,9 +167,7 @@ class ProductRepository:
             products.append(product)
 
         if min_rating is not None:
-            count_query = count_query.outerjoin(
-                ratings, ratings.c.product_id == Product.id
-            )
+            count_query = count_query.outerjoin(ratings, ratings.c.product_id == Product.id)
 
         total = await self.session.scalar(count_query)
 

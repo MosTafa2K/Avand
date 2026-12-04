@@ -1,9 +1,11 @@
 from decimal import Decimal
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.order import OrderItem
 from app.models.product import Product
 from app.repositories.booths import BoothRepository
 from app.repositories.products import ProductRepository
@@ -44,9 +46,9 @@ class ProductService:
             await self.session.commit()
             await self.session.refresh(product)
             return product
-        except IntegrityError:
+        except IntegrityError as exc:
             await self.session.rollback()
-            raise
+            raise ConflictError("A product with this name is already exists in this booth") from exc
 
     async def get(self, product_id: UUID):
         product = await self.products.get(product_id)
@@ -99,9 +101,16 @@ class ProductService:
         if not await self._check_ownership(product.booth_id, user_id):
             raise PermissionError("Booth not found You do not own it")
         updates_data = data.model_dump(exclude_unset=True, exclude_none=True)
+        if "name" in updates_data and updates_data["name"] != product.name:
+            if await self.products.get_by_booth_and_name(product.booth_id, updates_data["name"]):
+                raise ConflictError("A product with this name is already exists in this booth")
         for field, value in updates_data.items():
             setattr(product, field, value)
-        await self.session.commit()
+        try:
+            await self.session.commit()
+        except IntegrityError as exc:
+            await self.session.rollback()
+            raise ConflictError("A product with this name is already exists in this booth") from exc
         return await self.products.get(product.id)
 
     async def delete(self, product_id: UUID, user_id: UUID):
@@ -110,6 +119,13 @@ class ProductService:
             return None
         if not await self._check_ownership(product.booth_id, user_id):
             raise PermissionError("Booth not found You do not own it")
-        await self.session.delete(product)
+        # Products that appear in orders are deactivated, not deleted.
+        has_orders = await self.session.scalar(
+            select(OrderItem.id).where(OrderItem.product_id == product.id).limit(1)
+        )
+        if has_orders:
+            product.is_active = False
+        else:
+            await self.session.delete(product)
         await self.session.commit()
         return True

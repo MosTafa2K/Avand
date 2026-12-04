@@ -115,11 +115,9 @@ async def update_product(
     try:
         product = await ProductService(db).update(product_id, user.id, data)
     except PermissionError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=str(exc),
-        ) from exc
-
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     if product is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
