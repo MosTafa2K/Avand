@@ -48,3 +48,44 @@ class AnalyticsRepository:
 
         result = await self.session.execute(stmt)
         return dict(result.mappings().one())
+
+    async def get_platform_sales(
+        self,
+        start_date: datetime | None = None,
+        end_date: datetime | None = None,
+    ):
+        per_order = (
+        select(
+            Order.id.label("order_id"),
+            func.sum(OrderItem.quantity).label("items_sold"),
+            func.sum(
+                OrderItem.quantity * OrderItem.unit_price
+            ).label("revenue"),
+        )
+        .join(OrderItem, OrderItem.order_id == Order.id)
+        .group_by(Order.id)
+    )
+
+        if start_date is not None:
+            per_order = per_order.where(Order.created_at >= start_date)
+
+        if end_date is not None:
+            per_order = per_order.where(Order.created_at < end_date)
+
+        per_order = per_order.subquery()
+
+        stmt = select(
+            func.count(per_order.c.order_id).label("total_orders"),
+            func.coalesce(
+                func.sum(per_order.c.items_sold), 0
+            ).label("total_items_sold"),
+            func.coalesce(
+                func.sum(per_order.c.revenue), Decimal("0.00")
+            ).label("total_revenue"),
+            func.coalesce(
+                func.avg(per_order.c.revenue), Decimal("0.00")
+            ).label("average_order_value"),
+        )
+
+        result = await self.session.execute(stmt)
+        return dict(result.mappings().one())
