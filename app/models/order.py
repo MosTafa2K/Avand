@@ -12,6 +12,8 @@ if TYPE_CHECKING:
     from app.models.product import Product
     from app.models.user import User
 
+SALE_STATUS = "completed"
+
 
 class Order(Base):
     __tablename__ = "orders"
