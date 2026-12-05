@@ -30,7 +30,7 @@ async def list_orders(
 @router.post("", response_model=OrderRead, status_code=status.HTTP_201_CREATED)
 async def create_order(data: OrderCreate, db: DBSession, user: CurrentUser):
     try:
-        return await OrderService(db).create(user.id, data)
+        return await OrderService(db).create_order(user.id, data)
     except ProductUnavailableError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except InsufficientStockError as exc:
