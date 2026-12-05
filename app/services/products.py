@@ -106,7 +106,10 @@ class ProductService:
         if not await self._check_ownership(product.booth_id, user_id):
             raise PermissionError("Booth not found You do not own it")
         updates_data = data.model_dump(exclude_unset=True, exclude_none=True)
-        if "category_id" in updates_data and await self.session.get(Category, updates_data["category_id"]) is None:
+        if (
+            "category_id" in updates_data
+            and await self.session.get(Category, updates_data["category_id"]) is None
+        ):
             raise ValueError("Category not found")
         if "name" in updates_data and updates_data["name"] != product.name:
             if await self.products.get_by_booth_and_name(product.booth_id, updates_data["name"]):
