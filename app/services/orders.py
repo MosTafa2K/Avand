@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cache import invalidate_sales
 from app.models.booth import Booth
 from app.models.order import SALE_STATUS, Order, OrderItem
 from app.models.product import Product
@@ -70,12 +71,8 @@ class OrderService:
                 )
             )
             total += product.price * quantity
-        order = Order(
-            user_id=user_id,
-            status=SALE_STATUS,
-            total_amount=total,
-            items=items,
-        )
+        order = Order(user_id=user_id, status=SALE_STATUS, total_amount=total, items=items)
         self.session.add(order)
         await self.session.commit()
+        await invalidate_sales({product.booth_id for product in products})
         return order
