@@ -66,7 +66,7 @@ class OrderService:
                 OrderItem(
                     product_id=product.id,
                     quantity=quantity,
-                    price=product.price,
+                    unit_price=product.price,
                 )
             )
             total += product.price * quantity
@@ -76,6 +76,6 @@ class OrderService:
             total_amount=total,
             items=items,
         )
-        await self.session.add(order)
+        self.session.add(order)
         await self.session.commit()
         return order
