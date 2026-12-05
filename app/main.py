@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.router import api_router
+from app.core.cache import close_redis
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.middleware import RequestContextMiddleware
@@ -16,6 +17,7 @@ from app.middleware import RequestContextMiddleware
 async def lifespan(app: FastAPI):
     app.state.http_client = httpx.AsyncClient(timeout=httpx.Timeout(10.0))
     yield
+    await close_redis()
     await app.state.http_client.aclose()
 
 
