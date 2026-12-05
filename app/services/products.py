@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cache import invalidate_catalog_changes
 from app.models.category import Category
 from app.models.order import OrderItem
 from app.models.product import Product
@@ -121,6 +122,8 @@ class ProductService:
         except IntegrityError as exc:
             await self.session.rollback()
             raise ConflictError("A product with this name is already exists in this booth") from exc
+        if "name" in updates_data or "category_id" in updates_data:
+            await invalidate_catalog_changes()
         return await self.products.get(product.id)
 
     async def delete(self, product_id: UUID, user_id: UUID):
