@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.order import SALES_STATUS, Order, OrderItem
+from app.models.order import SALE_STATUS, Order, OrderItem
 from app.models.product import Product
 
 
@@ -41,7 +41,7 @@ class AnalyticsRepository:
             )
             .join(Product, Product.id == OrderItem.product_id)
             .join(Order, Order.id == OrderItem.order_id)
-            .where(Product.booth_id == booth_id, Order.status == SALES_STATUS)
+            .where(Product.booth_id == booth_id, Order.status == SALE_STATUS)
         )
         per_order = self._apply_dates(stmt, start_date, end_date).group_by(OrderItem.order_id)
         return await self._totals(per_order.subquery())
@@ -56,7 +56,7 @@ class AnalyticsRepository:
                 func.sum(OrderItem.quantity * OrderItem.unit_price).label("revenue"),
             )
             .join(OrderItem, OrderItem.order_id == Order.id)
-            .where(Order.status == SALES_STATUS)
+            .where(Order.status == SALE_STATUS)
         )
         per_order = self._apply_dates(stmt, start_date, end_date).group_by(Order.id)
         return await self._totals(per_order.subquery())
