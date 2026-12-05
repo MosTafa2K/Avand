@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.category import Category
 from app.models.order import OrderItem
 from app.models.product import Product
 from app.repositories.booths import BoothRepository
@@ -34,8 +35,12 @@ class ProductService:
             raise PermissionError("Booth not found or You do not own it")
         if await self.products.get_by_booth_and_name(booth_id, data.name):
             raise ConflictError("A product with this name is already exists in this booth")
+        category = await self.session.get(Category, data.category_id)
+        if data.category_id is not None and category is None:
+            raise ValueError("Category not found")
         product = Product(
             booth_id=booth_id,
+            category_id=data.category_id,
             name=data.name,
             description=data.description,
             stock=data.stock,
@@ -101,6 +106,8 @@ class ProductService:
         if not await self._check_ownership(product.booth_id, user_id):
             raise PermissionError("Booth not found You do not own it")
         updates_data = data.model_dump(exclude_unset=True, exclude_none=True)
+        if "category_id" in updates_data and await self.session.get(Category, updates_data["category_id"]) is None:
+            raise ValueError("Category not found")
         if "name" in updates_data and updates_data["name"] != product.name:
             if await self.products.get_by_booth_and_name(product.booth_id, updates_data["name"]):
                 raise ConflictError("A product with this name is already exists in this booth")

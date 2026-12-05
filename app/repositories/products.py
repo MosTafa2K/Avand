@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.booth import Booth
-from app.models.order import Order, OrderItem
+from app.models.order import SALE_STATUS, Order, OrderItem
 from app.models.product import Product
 from app.models.review import Review
 
@@ -55,7 +55,7 @@ class ProductRepository:
                 func.sum(OrderItem.quantity).label("sold_count"),
             )
             .join(Order, Order.id == OrderItem.order_id)
-            .where(Order.status == "completed")
+            .where(Order.status == SALE_STATUS)
             .group_by(OrderItem.product_id)
             .subquery()
         )
