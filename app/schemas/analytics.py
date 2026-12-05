@@ -1,4 +1,5 @@
 from decimal import Decimal
+from uuid import UUID
 
 from pydantic import BaseModel, field_serializer
 
@@ -33,3 +34,19 @@ class PlatformSalesAnalytics(BaseModel):
     @field_serializer("total_revenue")
     def serialize_total_revenue(self, value: Decimal) -> float:
         return float(value)
+
+
+class TopProduct(BaseModel):
+    product_id: UUID
+    name: str
+    booth_id: UUID
+    units_sold: int
+    revenue: float
+
+
+class CategorySales(BaseModel):
+    category_id: UUID | None
+    category_name: str
+    total_orders: int
+    items_sold: int
+    revenue: float

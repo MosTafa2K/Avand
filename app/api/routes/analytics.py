@@ -10,7 +10,12 @@ from app.api.deps import CurrentUser, RequiredAdmin
 from app.db import get_db
 from app.models.booth import Booth
 from app.models.vendor import Vendor
-from app.schemas.analytics import BoothSalesAnalytics, PlatformSalesAnalytics
+from app.schemas.analytics import (
+    BoothSalesAnalytics,
+    CategorySales,
+    PlatformSalesAnalytics,
+    TopProduct,
+)
 from app.services.analytics import AnalyticsService
 
 router = APIRouter()
@@ -83,4 +88,31 @@ async def get_platform_analytics(
     return await AnalyticsService(db).get_platform_sales(
         start_date=start_date,
         end_date=end_date,
+    )
+
+
+@router.get("/analytics/top-products", response_model=list[TopProduct])
+async def get_top_products(
+    _: RequiredAdmin,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    start_date: Annotated[date | None, Query()] = None,
+    end_date: Annotated[date | None, Query()] = None,
+):
+    _validate_range(start_date, end_date)
+    return await AnalyticsService(db).get_top_products(
+        limit=limit, start_date=start_date, end_date=end_date
+    )
+
+
+@router.get("/analytics/sales-by-category", response_model=list[CategorySales])
+async def get_sales_by_category(
+    _: RequiredAdmin,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    start_date: Annotated[date | None, Query()] = None,
+    end_date: Annotated[date | None, Query()] = None,
+):
+    _validate_range(start_date, end_date)
+    return await AnalyticsService(db).get_sales_by_category(
+        start_date=start_date, end_date=end_date
     )
