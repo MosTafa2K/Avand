@@ -12,6 +12,7 @@ class CategoryCreate(BaseModel):
         min_length=2,
         max_length=120,
         pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$",
+        json_schema_extra={"examples": ["my-awesome-category"]},
     )
 
     @model_validator(mode="after")
