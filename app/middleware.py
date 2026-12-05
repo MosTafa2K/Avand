@@ -23,4 +23,13 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
             time.perf_counter() - started,
             extra={"request_id": request_id},
         )
+        logger.warning(
+            "%s %s %s %.3fs",
+            request.method,
+            request.url.path,
+            response.status_code,
+            time.perf_counter() - started,
+            extra={"request_id": request_id},
+        )
+        response.headers["response-time"] = f"{time.perf_counter() - started:.4f}s"
         return response
