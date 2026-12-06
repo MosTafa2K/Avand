@@ -17,9 +17,7 @@ class Booth(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     vendor_id: Mapped[UUID] = mapped_column(
-        ForeignKey("vendors.id", ondelete="CASCADE"),
-        unique=True,
-        nullable=False,
+        ForeignKey("vendors.id", ondelete="CASCADE"), nullable=False
     )
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     slug: Mapped[str] = mapped_column(String(180), unique=True, nullable=False)

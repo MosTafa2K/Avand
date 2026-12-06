@@ -1,8 +1,8 @@
 # Avand (آوند)
 
-**Avand** is the backend API for a multi-vendor marketplace where users can create their own booths and manage products. It is built with FastAPI and uses PostgreSQL to store its data.
+**Avand** is the backend API for a multi-vendor marketplace where users can create their own booths and manage products. It is built with FastAPI and uses PostgreSQL to store its data and, optionally, Redis to cache heavy sales statistics.
 
-This project is designed as a foundation for a marketplace: it currently covers accounts, authentication, booths, and products, and can be extended.
+This project is designed as a foundation for a marketplace: it currently covers accounts, authentication, booths, products, categories, orders, and sales analytics, and can be extended.
 
 ## What can Avand do?
 
@@ -11,9 +11,13 @@ This project is designed as a foundation for a marketplace: it currently covers 
 - Manage user profiles.
 - Create a vendor profile automatically when needed.
 - Create and manage booths.
-- Add, edit, and remove products from booths.
+- Add, edit, and remove products from booths, and organize them into categories.
 - Browse active booths and products without logging in.
-- Search products using product name and browse paginated results.
+- Search products by name or description and browse paginated results.
+- Place orders (stock is checked and reduced automatically) and view your order history.
+- Show sales statistics to booth owners (orders, items sold, revenue, average order value).
+- Show platform-wide statistics to admins (overall sales, top-selling products, sales per category).
+- Cache the heavy statistics in Redis, with a choice between time-based expiry and invalidation on new orders (see [Caching](#caching-redis)).
 - Restrict booth and product management to their owners.
 - Keep product data consistent using database constraints.
 
@@ -27,10 +31,12 @@ This project is designed as a foundation for a marketplace: it currently covers 
 | SQLAlchemy 2.x | Database access using an async ORM |
 | asyncpg | Async PostgreSQL driver |
 | Alembic | Managing database migrations |
+| Redis (redis-py) | Caching the analytics endpoints |
 | Pydantic v2 | Validating and serializing data |
 | Pydantic Settings | Loading application configuration |
 | PyJWT | Creating and validating JWTs |
 | pwdlib / Argon2 | Secure password hashing |
+| Locust | Load testing |
 | uv | Managing dependencies and the Python environment |
 | Ruff | Linting and formatting |
 
@@ -45,6 +51,7 @@ Make sure you have installed:
 - Python 3.12 or newer
 - PostgreSQL
 - [uv](https://docs.astral.sh/uv/)
+- Redis (only needed if you turn caching on; Avand works without it)
 
 ### 2. Get the project
 
@@ -91,6 +98,12 @@ uv run uvicorn app.main:app --reload
 
 The server will be available at `http://localhost:8000`.
 
+To run with caching enabled, make sure Redis is reachable at `REDIS_URL` and set `CACHE_MODE` (see [Caching](#caching-redis)):
+
+```bash
+CACHE_MODE=ttl uv run uvicorn app.main:app
+```
+
 <details>
 <summary>Useful links after starting the server</summary>
 
@@ -116,6 +129,11 @@ Avand loads its configuration from environment variables and the `.env` file.
 | `DATABASE_URL` | PostgreSQL connection URL | `postgresql+asyncpg://...` |
 | `ALLOWED_ORIGINS` | Allowed origins for CORS | `http://localhost:3000` |
 | `LOG_LEVEL` | Logging level | `INFO` |
+| `REDIS_URL` | Redis connection URL (used only when caching is on) | `redis://localhost:6379/0` |
+| `CACHE_MODE` | `off`, `ttl`, or `invalidate` | `off` |
+| `CACHE_TTL_SECONDS` | Cache lifetime in `ttl` mode | `60` |
+| `CACHE_INVALIDATE_TTL_SECONDS` | Safety expiry in `invalidate` mode (`0` = never expire) | `0` |
+| `CACHE_SINGLE_FLIGHT` | Let only one request rebuild a missing cache entry | `true` |
 
 Example database URL:
 
@@ -156,13 +174,22 @@ All API routes use the `/api/v1` prefix by default. Protected endpoints require 
 
 | Method | Endpoint | Login required? | What it does |
 |---|---|---|---|
-| `GET` | `/booths` | No | Browses active booths. |
+| `GET` | `/booths` | No | Browses active booths (`only_active` is `true` by default). |
 | `POST` | `/booths` | Yes | Creates a booth for you. A vendor profile is created if needed. |
-| `GET` | `/booths/me` | Yes | Lists your booths. |
+| `GET` | `/booths/me` | Yes | Lists your booths (currently each vendor can have one booth). |
 | `GET` | `/booths/{booth_id}` | No | Views an active booth. |
-| `GET` | `/booths/{booth_id}/products` | No | Lists active products in a booth, with pagination. |
+| `GET` | `/booths/{booth_id}/products` | No | Lists active products in an active booth, with pagination. |
 | `PATCH` | `/booths/{booth_id}` | Yes | Updates a booth you own. |
-| `DELETE` | `/booths/{booth_id}` | Yes | Deletes a booth you own. |
+| `DELETE` | `/booths/{booth_id}` | Yes | Deletes a booth you own. A booth whose products appear in orders cannot be deleted (`409`); deactivate it instead. |
+
+### Categories
+
+| Method | Endpoint | Login required? | What it does |
+|---|---|---|---|
+| `GET` | `/categories` | No | Lists all categories. |
+| `POST` | `/categories` | Admin | Creates a category. |
+
+A product can be assigned to a category with `category_id` when it is created or updated.
 
 ### Products
 
@@ -172,8 +199,8 @@ All API routes use the `/api/v1` prefix by default. Protected endpoints require 
 | `POST` | `/products/booths/{booth_id}` | Yes | Adds a product to a booth you own. |
 | `GET` | `/products/me/booths/{booth_id}` | Yes | Lists your booth's products, including inactive ones. |
 | `GET` | `/products/{product_id}` | No | Views an active product. |
-| `PATCH` | `/products/{product_id}` | Yes | Updates a product you own. |
-| `DELETE` | `/products/{product_id}` | Yes | Deletes a product you own. |
+| `PATCH` | `/products/{product_id}` | Yes | Updates a product you own. A name that already exists in the booth returns `409`. |
+| `DELETE` | `/products/{product_id}` | Yes | Deletes a product you own. If the product appears in orders it is deactivated instead, so order history stays intact. |
 
 Supported `/products` query parameters include `search`, `min_price`, `max_price`, `min_rating`,
 `city`, `sort_by=price|sales|created_at`, and `sort_order=asc|desc`.
@@ -182,10 +209,68 @@ Supported `/products` query parameters include `search`, `min_price`, `max_price
 
 | Method | Endpoint | Login required? | What it does |
 |---|---|---|---|
+| `POST` | `/orders` | Yes | Places an order. Checks stock, reduces it, and stores the price at the time of purchase. |
 | `GET` | `/orders` | Yes | Lists your orders with pagination and optional `product_search`. |
+
+Request body for `POST /orders`:
+
+```json
+{
+  "items": [
+    { "product_id": "<product-uuid>", "quantity": 2 }
+  ]
+}
+```
+
+It returns `201` on success, `404` if a product is unavailable (missing, inactive, or in an inactive booth), and `409` if there is not enough stock. There is no payment step yet, so a new order is stored with the status `completed`, and only `completed` orders count as sales in the statistics.
 
 For example, `GET /orders?product_search=عسل` returns only your orders containing a product
 whose name matches «عسل».
+
+### Analytics
+
+| Method | Endpoint | Who can use it | What it does |
+|---|---|---|---|
+| `GET` | `/booths/{booth_id}/analytics/sales` | Booth owner | Number of orders, items sold, revenue, and average order value for the booth. |
+| `GET` | `/analytics/platform` | Admin | The same numbers for the whole platform. |
+| `GET` | `/analytics/top-products` | Admin | Best-selling products (`limit`, 1–100, default 10). |
+| `GET` | `/analytics/sales-by-category` | Admin | Orders, items sold, and revenue for each category. |
+| `GET` | `/analytics/cache-stats` | Admin | Cache hit and miss counters. |
+| `POST` | `/analytics/cache/reset` | Admin | Clears the analytics cache and the counters. |
+
+The statistics endpoints accept optional `start_date` and `end_date` (format `YYYY-MM-DD`). They must be sent together, and `end_date` is included in the range, so using the same date for both gives a single day.
+
+Admin endpoints require a user whose `role` is `admin`. There is no public way to become an admin: set the role in the database, or use the demo-data script described in [docs/caching.md](docs/caching.md#reproducing-the-results).
+
+## Caching (Redis)
+
+The four statistics endpoints are heavy because they aggregate over all orders. Avand can cache their results in Redis using the **Cache-Aside** pattern: look in Redis first, and on a miss run the SQL query and store the result. Permissions are always checked before the cache is used, so caching never lets someone see data they should not.
+
+Every statistics response includes an `X-Cache` header: `HIT` (served from Redis), `MISS` (computed and stored), or `BYPASS` (caching is off).
+
+| `CACHE_MODE` | Behaviour |
+|---|---|
+| `off` | No caching (default). |
+| `ttl` | Entries expire after `CACHE_TTL_SECONDS`. Orders do not touch the cache, so numbers can be up to that many seconds old. |
+| `invalidate` | Entries do not expire. Placing an order (or changing a product's name or category) deletes the affected entries, so the next read is always fresh. |
+
+Other behaviour:
+
+- On a cache miss, concurrent requests for the same entry wait for a single database query instead of all running it (`CACHE_SINGLE_FLIGHT`). This protects against a cache stampede within one server process.
+- If Redis is unavailable, requests fall back to the database instead of failing.
+- For production, configure Redis with a memory limit and the `allkeys-lru` eviction policy so that the least recently used entries are removed when memory is full.
+
+### Load test summary
+
+With about 100,000 orders in the database and 100 concurrent users, caching made the statistics endpoints roughly 13–16 times faster in throughput and cut the average response time by about 94–95%:
+
+| Scenario | Requests/s | Avg (ms) | p95 (ms) | Failures | Hit ratio |
+|---|---|---|---|---|---|
+| No cache | 12.1 | 7894 | 16000 | 0 | - |
+| Cache, TTL 60 s | 188.8 | 402 | 1000 | 0 | 99.5% |
+| Cache, invalidate on order | 160.3 | 490 | 1400 | 0 | 97.5% |
+
+The full results, charts, method, and limitations are in [docs/caching.md](docs/caching.md).
 
 ## Using the API
 
@@ -224,7 +309,7 @@ List endpoints that support pagination accept `page` and `size` query parameters
 |---|---|---|
 | `page` | Page to retrieve | `1` or higher |
 | `size` | Items per page | Default: `20`, maximum: `100` |
-| `search` | Search by product name(where supported) | Optional |
+| `search` | Search by product name or description (where supported) | Optional |
 
 Example:
 
@@ -254,20 +339,22 @@ Avand uses separate layers so each part of the application has a focused respons
 │   │   ├── routes/          # Endpoints and HTTP handling
 │   │   ├── deps.py          # Shared dependencies
 │   │   └── router.py        # Route registration
-│   ├── core/                # Settings and security utilities
-│   ├── models/               # SQLAlchemy database models
-│   ├── repositories/         # Database queries
-│   ├── schemas/              # Request and response schemas
-│   ├── services/              # Business rules and operations
-│   ├── db.py                 # Database engine and sessions
-│   ├── middleware.py         # Request middleware
-│   └── main.py               # Application entry point
-├── migrations/               # Alembic migrations
-├── tests/                    # Automated tests
-├── .env.example              # Example configuration
-├── alembic.ini               # Alembic configuration
-├── pyproject.toml             # Project configuration and dependencies
-└── uv.lock                   # Locked dependency versions
+│   ├── core/                # Settings, security utilities, and the Redis cache
+│   ├── models/              # SQLAlchemy database models
+│   ├── repositories/        # Database queries
+│   ├── schemas/             # Request and response schemas
+│   ├── services/            # Business rules and operations
+│   ├── db.py                # Database engine and sessions
+│   ├── middleware.py        # Request middleware
+│   └── main.py              # Application entry point
+├── docs/                    # Extra documentation (caching and load-test results)
+├── migrations/              # Alembic migrations
+├── scripts/                 # Demo data, load-test runner, and cache checks
+├── tests/                   # Automated tests and Locust load tests
+├── .env.example             # Example configuration
+├── alembic.ini              # Alembic configuration
+├── pyproject.toml           # Project configuration and dependencies
+└── uv.lock                  # Locked dependency versions
 ```
 
 In a typical request, the router receives the request, the schema validates the data, the service applies business rules, and the repository handles database operations.
@@ -308,7 +395,9 @@ For database-backed tests, use a separate test database rather than your develop
 - Passwords are hashed instead of being stored as plaintext.
 - Protected endpoints use JWT authentication.
 - Booth and product management includes ownership checks.
+- Cached statistics are only returned after the permission check has passed.
 - Database constraints help prevent invalid product data.
+- The demo-data scripts create accounts with well-known passwords. Use them only for development and load testing.
 - Keep `.env` and secret keys out of version control.
 - Use a strong, unique secret key.
 - Configure CORS for the origins your application actually needs.

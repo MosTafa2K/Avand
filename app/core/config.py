@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -22,6 +23,11 @@ class Settings(BaseSettings):
     db_max_overflow: int = Field(default=20, ge=0)
     db_pool_timeout: int = Field(default=30, ge=1)
     db_pool_recycle: int = Field(default=1800, ge=0)
+    redis_url: str = "redis://localhost:6379/0"
+    cache_mode: Literal["off", "ttl", "invalidate"] = "off"
+    cache_ttl_seconds: int = Field(default=60, ge=1)
+    cache_invalidate_ttl_seconds: int = Field(default=0, ge=0)  # 0 = no expiry
+    cache_single_flight: bool = True
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
         env_file_encoding="utf-8",

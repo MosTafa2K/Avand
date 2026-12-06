@@ -16,7 +16,9 @@ class BoothRepository:
         return result.scalar_one_or_none()
 
     async def get_by_slug(self, slug: str) -> Booth | None:
-        return await self.session.scalar(select(Booth).where(Booth.slug == slug))
+        booth = await self.session.scalar(select(Booth).where(Booth.slug == slug))
+        if booth is not None:
+            return booth
 
     async def add(self, booth: Booth) -> Booth:
         self.session.add(booth)
