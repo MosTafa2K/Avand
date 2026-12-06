@@ -63,7 +63,7 @@ async def get_booth_sales(
     )
     if owner_id is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booth not found.")
-    if current_user.role != "admin":
+    if owner_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You don't have permission to access this booth.",
