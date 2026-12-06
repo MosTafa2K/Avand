@@ -54,6 +54,11 @@ coverage.xml
 .hypothesis/
 .pytest_cache/
 cover/
+tests/load/results/*.html
+tests/load/results/*.json
+tests/load/results/*.txt
+tests/load/results/server-*.log
+tests/load/results/verify-server-*.log
 
 # Translations
 *.mo

@@ -1,8 +1,10 @@
 from typing import Annotated
+from uuid import UUID
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
 from app.core.security import TokenType, create_token, verify_password
@@ -15,8 +17,25 @@ from app.services.users import ConflictError, UserService
 router = APIRouter()
 
 
+def _tokens(user_id: UUID, settings: Settings):
+    return TokenResponse(
+        access_token=create_token(str(user_id), TokenType.ACCESS, settings),
+        refresh_token=create_token(str(user_id), TokenType.REFRESH, settings),
+    )
+
+
+async def _authenticate(db, email: str, password: str, settings: Settings):
+    user = await UserRepository(db).get_by_email(str(email))
+    is_passwords_match = verify_password(password, user.hashed_password)
+    if user is None and not is_passwords_match and not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password"
+        )
+    return _tokens(user.id, settings)
+
+
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-async def register(data: UserCreate, db=Depends(get_db)):
+async def register(data: UserCreate, db: Annotated[AsyncSession, Depends(get_db)]):
     try:
         return await UserService(db).create(data)
     except ConflictError as exc:
@@ -24,27 +43,28 @@ async def register(data: UserCreate, db=Depends(get_db)):
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(data: LoginRequest, db=Depends(get_db), settings: Settings = Depends(get_settings)):
-    user = await UserRepository(db).get_by_email(str(data.email))
-    if not user or not verify_password(data.password, user.hashed_password):
-        raise HTTPException(status_code=401, detail="Incorrect email or password")
-    return TokenResponse(
-        access_token=create_token(str(user.id), TokenType.ACCESS, settings),
-        refresh_token=create_token(str(user.id), TokenType.REFRESH, settings),
-    )
+async def login(
+    data: LoginRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+):
+    return await _authenticate(db, data.email, data.password, settings)
 
 
 @router.post("/token", response_model=TokenResponse, include_in_schema=False)
 async def oauth_login(
     form: Annotated[OAuth2PasswordRequestForm, Depends()],
-    db=Depends(get_db),
-    settings: Settings = Depends(get_settings),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ):
-    return await login(LoginRequest(email=form.username, password=form.password), db, settings)
+    return await _authenticate(db, form.username, form.password, settings)
 
 
 @router.post("/refresh", response_model=TokenResponse)
-async def refresh(data: RefreshRequest, settings: Settings = Depends(get_settings)):
+async def refresh(
+    data: RefreshRequest,
+    settings: Annotated[Settings, Depends(get_settings)],
+):
     try:
         payload = jwt.decode(
             data.refresh_token, settings.secret_key.get_secret_value(), algorithms=["HS256"]
@@ -54,7 +74,4 @@ async def refresh(data: RefreshRequest, settings: Settings = Depends(get_setting
         subject = payload["sub"]
     except (jwt.PyJWTError, KeyError, ValueError) as exc:
         raise HTTPException(status_code=401, detail="Invalid refresh token") from exc
-    return TokenResponse(
-        access_token=create_token(subject, TokenType.ACCESS, settings),
-        refresh_token=create_token(subject, TokenType.REFRESH, settings),
-    )
+    return _tokens(subject, settings)

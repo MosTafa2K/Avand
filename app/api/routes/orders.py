@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query, status
 
 from app.api.deps import CurrentUser, DBSession
 from app.schemas.common import Page
-from app.schemas.order import OrderRead
-from app.services.orders import OrderService
+from app.schemas.order import OrderCreate, OrderRead
+from app.services.orders import InsufficientStockError, OrderService, ProductUnavailableError
 
 router = APIRouter()
 
@@ -25,3 +25,13 @@ async def list_orders(
         product_search=product_search,
     )
     return Page(items=items, total=total, page=page, size=size)
+
+
+@router.post("", response_model=OrderRead, status_code=status.HTTP_201_CREATED)
+async def create_order(data: OrderCreate, db: DBSession, user: CurrentUser):
+    try:
+        return await OrderService(db).create_order(user.id, data)
+    except ProductUnavailableError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except InsufficientStockError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc

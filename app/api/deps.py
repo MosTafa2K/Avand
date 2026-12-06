@@ -47,3 +47,6 @@ def require_roles(*roles: str):
         return user
 
     return dependency
+
+
+RequiredAdmin = Annotated[User, Depends(require_roles("admin", "superadmin"))]

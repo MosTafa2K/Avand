@@ -17,7 +17,7 @@ async def list_booths(
     db: DBSession,
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=100),
-    only_active: bool = Query(False),
+    only_active: bool = Query(True),
 ):
     items, total = await BoothService(db).list_booth(page, size, only_active)
     return Page(items=items, total=total, page=page, size=size)
@@ -48,18 +48,8 @@ async def get_booth(
     db: DBSession,
 ):
     booth = await BoothService(db).get(booth_id)
-
-    if booth is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Booth not found",
-        )
-    if not booth:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Booth is not active!",
-        )
-
+    if booth is None or not booth.is_active:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booth not found")
     return booth
 
 
@@ -71,15 +61,10 @@ async def list_booth_products(
     size: int = Query(20, ge=1, le=100),
 ):
     booth = await BoothService(db).get(booth_id)
-    if booth is None:
+    if booth is None or not booth.is_active:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Booth not found",
-        )
-    if not booth.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Booth is not active!",
         )
 
     items, total = await ProductService(db).products_list(
@@ -122,9 +107,16 @@ async def update_booth(
 @router.delete("/{booth_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_booth(db: DBSession, user: CurrentUser, booth_id: UUID):
     try:
-        await BoothService(db).delete(booth_id, user.id)
+        deleted = await BoothService(db).delete(booth_id=booth_id, user_id=user.id)
     except PermissionError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=str(exc),
         ) from exc
+    except ConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        ) from exc
+    if not deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booth not found")

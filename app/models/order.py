@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, Numeric, String
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -11,6 +11,8 @@ from app.db import Base
 if TYPE_CHECKING:
     from app.models.product import Product
     from app.models.user import User
+
+SALE_STATUS = "completed"
 
 
 class Order(Base):
@@ -38,6 +40,7 @@ class Order(Base):
 
     __table_args__ = (
         CheckConstraint("total_amount >= 0", name="check_order_total_non_negative"),
+        Index("ix_orders_status_created_at", "status", "created_at"),
     )
 
 

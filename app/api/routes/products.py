@@ -36,6 +36,10 @@ async def create_product(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         ) from exc
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
 
 
 @router.get("", response_model=Page[ProductRead])
@@ -115,11 +119,13 @@ async def update_product(
     try:
         product = await ProductService(db).update(product_id, user.id, data)
     except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=str(exc),
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
         ) from exc
-
     if product is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
