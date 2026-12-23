@@ -84,7 +84,7 @@ class OrderItem(Base):
         ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True
     )
     product_id: Mapped[UUID] = mapped_column(
-        ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True
+        ForeignKey("products.id", ondelete="RESTRICT"), nullable=False, index=True
     )
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
@@ -93,6 +93,7 @@ class OrderItem(Base):
     product: Mapped["Product"] = relationship(back_populates="order_items")
 
     __table_args__ = (
+        Index("ix_order_items_product_order", "product_id", "order_id"),
         CheckConstraint("quantity > 0", name="check_order_item_quantity_positive"),
         CheckConstraint("unit_price >= 0", name="check_order_item_price_non_negative"),
     )
