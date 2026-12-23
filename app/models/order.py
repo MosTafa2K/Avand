@@ -36,9 +36,11 @@ class Order(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True
     )
-    status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending", index=True)
+    status: Mapped[str] = mapped_column(
+        String(30), nullable=False, default=OrderStatus.PENDING_PAYMENT, index=True
+    )
     total_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True
@@ -56,6 +58,11 @@ class Order(Base):
 
     __table_args__ = (
         CheckConstraint("total_amount >= 0", name="check_order_total_non_negative"),
+        CheckConstraint(
+            "status IN ('pending_payment','paid','cancelled','refunded')",
+            name="check_order_status",
+        ),
+        UniqueConstraint("user_id", "idempotency_key", name="unique_order_idempotency_key"),
         Index("ix_orders_status_created_at", "status", "created_at"),
     )
 
