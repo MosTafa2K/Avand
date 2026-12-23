@@ -66,6 +66,27 @@ class ProductService:
         booth = await self.session.get(Booth, product.booth_id)
         return product if booth and booth.is_active else None
 
+    async def _lock(self, product_id: UUID) -> Product | None:
+        return await self.session.scalar(
+            select(Product)
+            .where(Product.id == product_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+    async def adjust_stock(self, product_id: UUID, user_id: UUID, delta: int):
+        """Add to or remove from stock without overwriting concurrent orders."""
+        product = await self._lock(product_id)
+        if product is None:
+            return None
+        if not await self._check_ownership(product.booth_id, user_id):
+            raise PermissionError("Booth not found or You do not own it")
+        if product.stock + delta < 0:
+            raise ConflictError("Stock cannot become negative")
+        product.stock += delta
+        await self.session.commit()
+        return await self.products.get(product_id)
+
     async def products_list(
         self,
         page: int,
