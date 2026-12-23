@@ -4,6 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
+from app.repositories.common import contains
 
 
 class UserRepository:
@@ -20,8 +21,7 @@ class UserRepository:
         query = select(User)
         count = select(func.count()).select_from(User)
         if search:
-            term = f"%{search}%"
-            condition = User.full_name.ilike(term) | User.email.ilike(term)
+            condition = contains(User.full_name, search) | contains(User.email, search)
             query, count = query.where(condition), count.where(condition)
         result = await self.session.scalars(
             query.order_by(User.created_at.desc()).offset((page - 1) * size).limit(size)
