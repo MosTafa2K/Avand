@@ -60,7 +60,9 @@ class Product(Base):
     reviews: Mapped[list["Review"]] = relationship(
         back_populates="product", cascade="all, delete-orphan"
     )
-    order_items: Mapped[list["OrderItem"]] = relationship(back_populates="product")
+    order_items: Mapped[list["OrderItem"]] = relationship(
+        back_populates="product", passive_deletes="all"
+    )
 
     __table_args__ = (
         CheckConstraint("price >= 0", name="check_price_non_negative"),
