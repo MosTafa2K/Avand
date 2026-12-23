@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections import defaultdict
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
+from weakref import WeakValueDictionary
 
 from fastapi import Response
 from pydantic import TypeAdapter
@@ -25,7 +25,27 @@ logger = logging.getLogger(__name__)
 _redis: Redis | None = None
 # One lock per key: only one request recomputes a missing key, the rest wait
 # (prevents a cache stampede inside one worker; across workers you'd need a Redis lock).
-_locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+# Weak references: a lock disappears once nobody is using it, so keys do not pile up.
+_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+
+# Bumped on every invalidation. A result computed before the bump must not be stored.
+GENERATION_KEY = "cachegen:analytics"
+_SET_IF_UNCHANGED = """
+if (redis.call('GET', KEYS[2]) or '0') ~= ARGV[2] then return 0 end
+if tonumber(ARGV[3]) > 0 then
+  redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[3])
+else
+  redis.call('SET', KEYS[1], ARGV[1])
+end
+return 1
+"""
+
+
+def _lock_for(key: str) -> asyncio.Lock:
+    lock = _locks.get(key)
+    if lock is None:
+        lock = _locks[key] = asyncio.Lock()
+    return lock
 
 
 @dataclass
@@ -82,15 +102,21 @@ async def _compute(loader: Callable[[], Awaitable[Any]], adapter: TypeAdapter) -
 async def _miss(
     key: str, loader: Callable[[], Awaitable[Any]], adapter: TypeAdapter, settings: Settings
 ) -> Response:
+    generation = await _safe_get(GENERATION_KEY) or b"0"
     raw = await _compute(loader, adapter)
     _stats.misses += 1
     ttl = (
         settings.cache_ttl_seconds
         if settings.cache_mode == "ttl"
-        else (settings.cache_invalidate_ttl_seconds or None)
+        else settings.cache_invalidate_ttl_seconds
     )
     try:
-        await get_redis().set(key, raw, ex=ttl)
+        if settings.cache_mode == "ttl":
+            await get_redis().set(key, raw, ex=ttl)
+        else:
+            await get_redis().eval(
+                _SET_IF_UNCHANGED, 2, key, GENERATION_KEY, raw, generation, ttl
+            )
     except (RedisError, OSError) as exc:
         _stats.errors += 1
         logger.warning("cache set failed: %s", exc)
@@ -113,7 +139,7 @@ async def cached_response(
     if not settings.cache_single_flight:
         return await _miss(key, loader, adapter, settings)
 
-    async with _locks[key]:
+    async with _lock_for(key):
         raw = await _safe_get(key)  # another request may have filled it while we waited
         if raw is not None:
             _stats.coalesced += 1
@@ -138,10 +164,19 @@ async def _delete_by_patterns(patterns: Iterable[str]) -> None:
         logger.warning("cache invalidation failed: %s", exc)
 
 
+async def _bump_generation() -> None:
+    try:
+        await get_redis().incr(GENERATION_KEY)
+    except (RedisError, OSError) as exc:
+        _stats.errors += 1
+        logger.warning("cache invalidation failed: %s", exc)
+
+
 async def invalidate_sales(booth_ids: Iterable[object]) -> None:
-    """Call after an order is committed. Only acts in 'invalidate' mode."""
+    """Call after a sale is committed or reverted. Only acts in 'invalidate' mode."""
     if get_settings().cache_mode != "invalidate":
         return
+    await _bump_generation()
     await _delete_by_patterns(
         [
             "analytics:platform:*",
@@ -156,6 +191,7 @@ async def invalidate_catalog_changes() -> None:
     """Product name/category changes alter top-products and sales-by-category."""
     if get_settings().cache_mode != "invalidate":
         return
+    await _bump_generation()
     await _delete_by_patterns(["analytics:top:*", "analytics:category:*"])
 
 
