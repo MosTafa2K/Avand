@@ -191,7 +191,13 @@ def place_order(c, ctx) -> bool:
         headers=ctx["customer"],
         json={"items": [{"product_id": ctx["product_id"], "quantity": 1}]},
     )
-    return r.status_code == 201
+    if r.status_code != 201:
+        return False
+    p = c.post(f"{API}/orders/{r.json()['id']}/pay", headers=ctx["customer"])
+    if p.status_code != 200:
+        return False
+    done = c.post(f"{API}/payments/fake/{p.json()['reference']}/complete")
+    return done.status_code == 200
 
 
 def admin_get(c, ctx, name: str):
