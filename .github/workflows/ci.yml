@@ -1,0 +1,24 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_call:
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    env:
+      SECRET_KEY: ci-only-secret-key-not-used-anywhere-else-123
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/avand_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Start PostgreSQL
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'postgres'"
+          sudo -u postgres createdb avand_test
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+      - name: Models and migrations must match
+        run: DATABASE_URL="$TEST_DATABASE_URL" uv run alembic check
