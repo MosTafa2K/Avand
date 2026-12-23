@@ -60,15 +60,17 @@ async def register(data: UserCreate, request: Request, db: DBSession, settings: 
 
 @router.post("/change-password", status_code=status.HTTP_200_OK)
 async def change_password(
-    data: ChangePasswordRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    user: CurrentUser,
-) -> None:
+    data: ChangePasswordRequest, db: DBSession, user: CurrentUser, settings: AppSettings
+):
+    key = ratelimit.rate_key("change-password", str(user.id))
+    await ratelimit.hit(key, settings.login_max_attempts, settings.login_window_seconds)
     try:
         await UserService(db).change_password(user, data.current_password, data.new_password)
         return {"detail": "Password has changed successfully"}
     except InvalidCurrentPasswordError as exc:
         raise HTTPException(status_code=400, detail="Current password is incorrect") from exc
+    await ratelimit.reset(key)
+    return {"detail": "Password has changed successfully"}
 
 
 @router.post("/login", response_model=TokenResponse)
