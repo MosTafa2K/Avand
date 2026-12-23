@@ -115,7 +115,7 @@ async def delete_booth(db: DBSession, user: CurrentUser, booth_id: UUID):
         ) from exc
     except ConflictError as exc:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
+            status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         ) from exc
     if not deleted:
