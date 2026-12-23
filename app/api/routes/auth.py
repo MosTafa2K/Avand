@@ -94,17 +94,22 @@ async def oauth_login(
 
 
 @router.post("/refresh", response_model=TokenResponse)
-async def refresh(
-    data: RefreshRequest,
-    settings: Annotated[Settings, Depends(get_settings)],
-):
+async def refresh(data: RefreshRequest, db: DBSession, settings: AppSettings):
     try:
-        payload = jwt.decode(
-            data.refresh_token, settings.secret_key.get_secret_value(), algorithms=["HS256"]
-        )
-        if payload.get("type") != TokenType.REFRESH.value:
-            raise ValueError("wrong token type")
-        subject = payload["sub"]
-    except (jwt.PyJWTError, KeyError, ValueError) as exc:
+        return await AuthService(db, settings).rotate(data.refresh_token)
+    except InvalidTokenError as exc:
         raise HTTPException(status_code=401, detail="Invalid refresh token") from exc
-    return _tokens(subject, settings)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(data: RefreshRequest, db: DBSession, settings: AppSettings):
+    try:
+        await AuthService(db, settings).logout(data.refresh_token)
+    except InvalidTokenError as exc:
+        raise HTTPException(status_code=401, detail="Invalid refresh token") from exc
+
+
+@router.post("/logout-all", status_code=status.HTTP_204_NO_CONTENT)
+async def logout_all(user: CurrentUser, db: DBSession, settings: AppSettings):
+    await AuthService(db, settings).revoke_all(user)
+    await db.commit()
