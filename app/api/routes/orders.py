@@ -7,6 +7,21 @@ from app.services.orders import InsufficientStockError, OrderService, ProductUna
 
 router = APIRouter()
 
+_ERRORS = {
+    ProductUnavailableError: 404,
+    OrderNotFoundError: 404,
+    InsufficientStockError: 409,
+    OrderStateError: 409,
+    PaymentsDisabledError: 503,
+}
+
+
+async def _run(operation):
+    try:
+        return await operation
+    except tuple(_ERRORS) as exc:
+        raise HTTPException(status_code=_ERRORS[type(exc)], detail=str(exc)) from exc
+
 
 @router.get("", response_model=Page[OrderRead])
 async def list_orders(
