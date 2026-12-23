@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import invalidate_catalog_changes
+from app.models.booth import Booth
 from app.models.category import Category
 from app.models.order import OrderItem
 from app.models.product import Product
@@ -60,7 +61,8 @@ class ProductService:
         product = await self.products.get(product_id)
         if product is None or not product.is_active:
             return None
-        return product
+        booth = await self.session.get(Booth, product.booth_id)
+        return product if booth and booth.is_active else None
 
     async def products_list(
         self,
