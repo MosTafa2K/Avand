@@ -30,6 +30,7 @@ class OrderRead(BaseModel):
     id: UUID
     status: str
     total_amount: Decimal
+    expires_at: datetime | None
     created_at: datetime
     updated_at: datetime
     items: list[OrderItemRead]
