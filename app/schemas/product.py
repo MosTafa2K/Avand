@@ -37,3 +37,22 @@ class ProductRead(BaseModel):
     sold_count: int = Field(default=0, ge=0)
     created_at: datetime
     updated_at: datetime
+
+
+class StockAdjust(BaseModel):
+    delta: int = Field(ge=-1_000_000, le=1_000_000)
+
+
+class ReviewCreate(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    comment: str | None = Field(default=None, max_length=2000)
+
+
+class ReviewRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    product_id: UUID
+    rating: int
+    comment: str | None
+    created_at: datetime
