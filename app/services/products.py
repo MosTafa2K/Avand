@@ -126,7 +126,7 @@ class ProductService:
         )
 
     async def update(self, product_id: UUID, user_id: UUID, data: ProductUpdate):
-        product = await self.products.get(product_id)
+        product = await self._lock(product_id)
         if product is None:
             return None
         if not await self._check_ownership(product.booth_id, user_id):
@@ -152,7 +152,7 @@ class ProductService:
         return await self.products.get(product.id)
 
     async def delete(self, product_id: UUID, user_id: UUID):
-        product = await self.products.get(product_id)
+        product = await self._lock(product_id)
         if product is None:
             return None
         if not await self._check_ownership(product.booth_id, user_id):
