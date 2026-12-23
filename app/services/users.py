@@ -2,13 +2,17 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password
 from app.models.user import User
 from app.repositories.users import UserRepository
 from app.schemas.user import UserCreate, UserUpdate
 
 
 class ConflictError(Exception):
+    pass
+
+
+class InvalidCurrentPasswordError(Exception):
     pass
 
 
@@ -36,6 +40,14 @@ class UserService:
         await self.repository.session.commit()
         await self.repository.session.refresh(user)
         return user
+
+    async def change_password(
+        self, user: User, current_password: str, new_password: str
+    ) -> None:
+        if not verify_password(current_password, user.hashed_password):
+            raise InvalidCurrentPasswordError
+        user.hashed_password = hash_password(new_password)
+        await self.repository.session.commit()
 
     async def list(self, page: int, size: int, search: str | None = None) -> tuple[list[User], int]:
         return await self.repository.list(page, size, search)

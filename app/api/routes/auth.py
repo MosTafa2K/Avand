@@ -6,13 +6,14 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import CurrentUser
 from app.core.config import Settings, get_settings
 from app.core.security import TokenType, create_token, verify_password
 from app.db import get_db
 from app.repositories.users import UserRepository
-from app.schemas.auth import LoginRequest, RefreshRequest, TokenResponse
+from app.schemas.auth import ChangePasswordRequest, LoginRequest, RefreshRequest, TokenResponse
 from app.schemas.user import UserCreate, UserRead
-from app.services.users import ConflictError, UserService
+from app.services.users import ConflictError, InvalidCurrentPasswordError, UserService
 
 router = APIRouter()
 
@@ -26,8 +27,7 @@ def _tokens(user_id: UUID, settings: Settings):
 
 async def _authenticate(db, email: str, password: str, settings: Settings):
     user = await UserRepository(db).get_by_email(str(email))
-    is_passwords_match = verify_password(password, user.hashed_password)
-    if user is None and not is_passwords_match and not user.is_active:
+    if user is None or not user.is_active or not verify_password(password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password"
         )
@@ -40,6 +40,19 @@ async def register(data: UserCreate, db: Annotated[AsyncSession, Depends(get_db)
         return await UserService(db).create(data)
     except ConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/change-password", status_code=status.HTTP_200_OK)
+async def change_password(
+    data: ChangePasswordRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: CurrentUser,
+) -> None:
+    try:
+        await UserService(db).change_password(user, data.current_password, data.new_password)
+        return {"detail": "Password has changed successfully"}
+    except InvalidCurrentPasswordError as exc:
+        raise HTTPException(status_code=400, detail="Current password is incorrect") from exc
 
 
 @router.post("/login", response_model=TokenResponse)
