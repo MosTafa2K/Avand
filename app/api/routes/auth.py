@@ -85,11 +85,12 @@ async def login(data: LoginRequest, request: Request, db: DBSession, settings: A
 
 @router.post("/token", response_model=TokenResponse, include_in_schema=False)
 async def oauth_login(
+    request: Request,
     form: Annotated[OAuth2PasswordRequestForm, Depends()],
-    db: Annotated[AsyncSession, Depends(get_db)],
-    settings: Annotated[Settings, Depends(get_settings)],
+    db: DBSession,
+    settings: AppSettings,
 ):
-    return await _authenticate(db, form.username, form.password, settings)
+    return await _authenticate(request, db, form.username, form.password, settings)
 
 
 @router.post("/refresh", response_model=TokenResponse)
