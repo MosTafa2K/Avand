@@ -47,7 +47,6 @@ class BoothService:
 
         except IntegrityError as exc:
             await self.session.rollback()
-            print(str(exc))
             raise ConflictError("A booth with this slug already exists") from exc
 
     async def get(self, booth_id: UUID) -> Booth | None:
