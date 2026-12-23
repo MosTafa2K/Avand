@@ -6,9 +6,11 @@ from fastapi import APIRouter, HTTPException, Query, status
 
 from app.api.deps import CurrentUser, DBSession
 from app.schemas.common import Page
-from app.schemas.product import ProductCreate, ProductRead, ProductUpdate
+    ReviewCreate,
+    ReviewRead,
 from app.services.booths import ConflictError
 from app.services.products import ProductService
+from app.services.reviews import NotPurchasedError, ReviewService
 
 router = APIRouter()
 
@@ -154,3 +156,29 @@ async def delete_product(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Product not found",
         )
+
+
+
+@router.get("/{product_id}/reviews", response_model=Page[ReviewRead])
+async def list_reviews(
+    product_id: UUID,
+    db: DBSession,
+    page: int = Query(1, ge=1),
+    size: int = Query(20, ge=1, le=100),
+):
+    if await ProductService(db).get(product_id) is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    items, total = await ReviewService(db).list_(product_id, page, size)
+    return Page(items=items, total=total, page=page, size=size)
+
+
+@router.post("/{product_id}/reviews", response_model=ReviewRead, status_code=201)
+async def create_review(product_id: UUID, data: ReviewCreate, db: DBSession, user: CurrentUser):
+    if await ProductService(db).get(product_id) is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    try:
+        return await ReviewService(db).create(user.id, product_id, data)
+    except NotPurchasedError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
