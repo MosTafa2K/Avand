@@ -6,8 +6,14 @@ from fastapi import APIRouter, HTTPException, Query, status
 
 from app.api.deps import CurrentUser, DBSession
 from app.schemas.common import Page
+from app.schemas.product import (
+    ProductCreate,
+    ProductRead,
+    ProductUpdate,
     ReviewCreate,
     ReviewRead,
+    StockAdjust,
+)
 from app.services.booths import ConflictError
 from app.services.products import ProductService
 from app.services.reviews import NotPurchasedError, ReviewService
@@ -157,6 +163,18 @@ async def delete_product(
             detail="Product not found",
         )
 
+
+@router.post("/{product_id}/stock", response_model=ProductRead)
+async def adjust_stock(product_id: UUID, data: StockAdjust, db: DBSession, user: CurrentUser):
+    try:
+        product = await ProductService(db).adjust_stock(product_id, user.id, data.delta)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return product
 
 
 @router.get("/{product_id}/reviews", response_model=Page[ReviewRead])
