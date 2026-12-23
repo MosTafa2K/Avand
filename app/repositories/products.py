@@ -8,6 +8,7 @@ from app.models.booth import Booth
 from app.models.order import SALE_STATUS, Order, OrderItem
 from app.models.product import Product
 from app.models.review import Review
+from app.repositories.common import contains
 
 
 class ProductRepository:
@@ -121,9 +122,8 @@ class ProductRepository:
             conditions.append(Product.is_active.is_(True))
 
         if search:
-            search_pattern = f"%{search}%"
             conditions.append(
-                Product.name.ilike(search_pattern) | Product.description.ilike(search_pattern)
+                contains(Product.name, search) | contains(Product.description, search)
             )
 
         if min_rating is not None:
@@ -137,8 +137,6 @@ class ProductRepository:
 
         if city:
             conditions.append(Booth.city == city)
-            query = query.join(Booth, Booth.id == Product.booth_id)
-            count_query = count_query.join(Booth, Booth.id == Product.booth_id)
 
         if conditions:
             query = query.where(*conditions)
