@@ -37,8 +37,10 @@ class ProductService:
             raise PermissionError("Booth not found or You do not own it")
         if await self.products.get_by_booth_and_name(booth_id, data.name):
             raise ConflictError("A product with this name is already exists in this booth")
-        category = await self.session.get(Category, data.category_id)
-        if data.category_id is not None and category is None:
+        if (
+            data.category_id is not None
+            and await self.session.get(Category, data.category_id) is None
+        ):
             raise ValueError("Category not found")
         product = Product(
             booth_id=booth_id,
