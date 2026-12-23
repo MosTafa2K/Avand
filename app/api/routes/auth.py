@@ -47,6 +47,7 @@ async def _authenticate(
     await ratelimit.reset(pair_key)
     await ratelimit.refund(ip_key)
     await ratelimit.refund(account_key)
+    return await AuthService(db, settings).login(user)
 
 
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
