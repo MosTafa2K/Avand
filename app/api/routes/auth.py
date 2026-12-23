@@ -1,11 +1,11 @@
 from typing import Annotated
 from uuid import UUID
 
-import jwt
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import CurrentUser, DBSession
 from app.core import ratelimit
 from app.core.config import Settings, get_settings
 from app.core.security import TokenType, create_token, verify_password
@@ -79,12 +79,8 @@ async def change_password(
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(
-    data: LoginRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
-    settings: Annotated[Settings, Depends(get_settings)],
-):
-    return await _authenticate(db, data.email, data.password, settings)
+async def login(data: LoginRequest, request: Request, db: DBSession, settings: AppSettings):
+    return await _authenticate(request, db, data.email, data.password, settings)
 
 
 @router.post("/token", response_model=TokenResponse, include_in_schema=False)
