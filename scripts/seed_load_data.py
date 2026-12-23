@@ -1,7 +1,7 @@
 """Seed a large dataset for load-testing the analytics endpoints.
 
 Creates (idempotently): an admin user, categories, seed vendors/booths/products,
-seed customers, and many completed/pending/cancelled orders.
+seed customers, and many paid/cancelled orders.
 
 Usage:
     uv run python scripts/seed_load_data.py
@@ -27,11 +27,12 @@ from sqlalchemy import bindparam, delete, func, insert, select, text, update
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db import session_factory
 from app.models.booth import Booth
 from app.models.category import Category
-from app.models.order import Order, OrderItem
+from app.models.order import Order, OrderItem, Payment
 from app.models.product import Product
 from app.models.user import User
 from app.models.vendor import Vendor
@@ -211,7 +212,7 @@ async def seed_orders(session, total: int, days: int, customers, rng) -> None:
     rng.shuffle(products)
     # Skewed popularity: a few products sell much more than the rest.
     cum_weights = list(itertools.accumulate(1 / (i + 1) ** 0.8 for i in range(len(products))))
-    statuses = ["completed"] * 85 + ["pending"] * 8 + ["cancelled"] * 7
+    statuses = ["paid"] * 85 + ["cancelled"] * 15
     base = now()
     done = 0
     while done < total:
@@ -259,6 +260,8 @@ async def seed_orders(session, total: int, days: int, customers, rng) -> None:
 
 
 async def main(args: argparse.Namespace) -> None:
+    if get_settings().is_production:
+        raise SystemExit("Refusing to run a development script with ENVIRONMENT=production")
     rng = random.Random(20261205)
     seed_hash = hash_password(SEED_PASSWORD)
 
@@ -276,6 +279,8 @@ async def main(args: argparse.Namespace) -> None:
         )
         if args.reset and existing_orders:
             print(f"Deleting {existing_orders} existing seed orders...")
+            seed_order_ids = select(Order.id).where(Order.user_id.in_(seed_customers))
+            await session.execute(delete(Payment).where(Payment.order_id.in_(seed_order_ids)))
             await session.execute(
                 delete(Order.__table__).where(Order.__table__.c.user_id.in_(seed_customers))
             )

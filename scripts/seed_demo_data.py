@@ -17,6 +17,7 @@ from sqlalchemy import func, select
 # Make the project importable when this file is run directly.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db import session_factory
 from app.models.booth import Booth
@@ -33,6 +34,8 @@ BOOTH_SPECS = (
 
 
 async def seed() -> None:
+    if get_settings().is_production:
+        raise SystemExit("Refusing to run a development script with ENVIRONMENT=production")
     rng = random.Random(20261126)
 
     async with session_factory() as session:
@@ -64,6 +67,7 @@ async def seed() -> None:
                     name=name,
                     slug=slug,
                     description=description,
+                    city=("تهران", "مشهد", "اصفهان")[index - 1],
                     is_active=True,
                 )
                 session.add(booth)

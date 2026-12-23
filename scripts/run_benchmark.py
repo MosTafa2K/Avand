@@ -193,7 +193,8 @@ def main() -> int:
             error_reports.append(report)
 
     print("\n================ building report ================")
-    subprocess.run([sys.executable, str(ROOT / "scripts" / "make_report.py")], cwd=ROOT, check=False)
+    report = ROOT / "scripts" / "make_report.py"
+    subprocess.run([sys.executable, str(report)], cwd=ROOT, check=False)
 
     if error_reports:
         print("\n!!!!!!!! SERVER ERRORS FOUND - send this to Claude !!!!!!!!")
@@ -205,4 +206,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main())
