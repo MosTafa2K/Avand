@@ -158,6 +158,7 @@ All API routes use the `/api/v1` prefix by default. Protected endpoints require 
 |---|---|---|---|
 | `POST` | `/auth/register` | No | Creates a user account. |
 | `POST` | `/auth/login` | No | Logs in and returns tokens. |
+| `POST` | `/auth/change-password` | Yes | Changes your password after verifying the current password. |
 | `POST` | `/auth/refresh` | No | Refreshes the token pair. |
 | `POST` | `/auth/token` | No | Provides an OAuth2-compatible token endpoint. |
 
