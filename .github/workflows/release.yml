@@ -1,0 +1,19 @@
+# Push a tag such as v1.0.0: tests run, then a release archive is published.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+  release:
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: git archive --format=tar.gz -o "avand-$GITHUB_REF_NAME.tar.gz" HEAD
+      - run: gh release create "$GITHUB_REF_NAME" avand-*.tar.gz --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
