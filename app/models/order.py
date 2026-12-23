@@ -23,6 +23,17 @@ if TYPE_CHECKING:
     from app.models.product import Product
     from app.models.user import User
 
+class OrderStatus(StrEnum):
+    PENDING_PAYMENT = "pending_payment"  # stock is reserved until expires_at
+    PAID = "paid"
+    CANCELLED = "cancelled"
+    REFUNDED = "refunded"
+
+
+SALE_STATUS = OrderStatus.PAID.value  # the only status that counts as a sale
+MAX_ORDER_TOTAL = Decimal("9999999999.99")
+
+
 class PaymentStatus(StrEnum):
     PENDING = "pending"
     SUCCEEDED = "succeeded"
