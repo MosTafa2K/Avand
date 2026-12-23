@@ -32,7 +32,7 @@ async def current_user(
     except (jwt.PyJWTError, KeyError, ValueError) as exc:
         raise error from exc
     user = await UserRepository(db).get(user_id)
-    if not user or not user.is_active:
+    if not user or not user.is_active or user.token_version != payload["ver"]:
         raise error
     return user
 
@@ -49,4 +49,4 @@ def require_roles(*roles: str):
     return dependency
 
 
-RequiredAdmin = Annotated[User, Depends(require_roles("admin", "superadmin"))]
+RequiredAdmin = Annotated[User, Depends(require_roles("admin", "superadmin"))]
