@@ -6,32 +6,40 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import CurrentUser
+from app.core import ratelimit
 from app.core.config import Settings, get_settings
 from app.core.security import TokenType, create_token, verify_password
 from app.db import get_db
 from app.repositories.users import UserRepository
 from app.schemas.auth import ChangePasswordRequest, LoginRequest, RefreshRequest, TokenResponse
 from app.schemas.user import UserCreate, UserRead
+from app.services.auth import AuthService, InvalidTokenError
 from app.services.users import ConflictError, InvalidCurrentPasswordError, UserService
 
 router = APIRouter()
+def _client_ip(request: Request) -> str:
+    # Behind a proxy, run uvicorn with --proxy-headers so this is the real client.
+    return request.client.host if request.client else "unknown"
 
 
-def _tokens(user_id: UUID, settings: Settings):
-    return TokenResponse(
-        access_token=create_token(str(user_id), TokenType.ACCESS, settings),
-        refresh_token=create_token(str(user_id), TokenType.REFRESH, settings),
-    )
-
-
-async def _authenticate(db, email: str, password: str, settings: Settings):
-    user = await UserRepository(db).get_by_email(str(email))
-    if user is None or not user.is_active or not verify_password(password, user.hashed_password):
+async def _authenticate(
+    request: Request, db: DBSession, email: str, password: str, settings: Settings
+) -> TokenResponse:
+    ip, account = _client_ip(request), email.strip().lower()
+    window = settings.login_window_seconds
+    pair_key = ratelimit.rate_key("login", ip, account)
+    ip_key = ratelimit.rate_key("login-ip", ip)
+    account_key = ratelimit.rate_key("login-account", account)
+    # Count before checking the password so parallel guesses cannot slip through.
+    await ratelimit.hit(pair_key, settings.login_max_attempts, window)
+    await ratelimit.hit(ip_key, settings.login_max_attempts_per_ip, window)
+    await ratelimit.hit(account_key, settings.login_max_attempts_per_account, window)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password"
         )
-    return _tokens(user.id, settings)
+    await ratelimit.reset(pair_key)
+    await ratelimit.refund(ip_key)
+    await ratelimit.refund(account_key)
 
 
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
