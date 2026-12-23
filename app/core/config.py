@@ -6,6 +6,7 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parents[2]
+PLACEHOLDER_MARKERS = ("replace", "change-me", "changeme", "test-secret")
 
 
 class Settings(BaseSettings):
@@ -45,6 +46,29 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment.lower() == "production"
+
+    @model_validator(mode="after")
+    def check_production_safety(self):
+        """Refuse to start with unsafe settings in production."""
+        if not self.is_production:
+            return self
+        problems = []
+        secret = self.secret_key.get_secret_value().lower()
+        if any(marker in secret for marker in PLACEHOLDER_MARKERS):
+            problems.append("SECRET_KEY is a placeholder value")
+        if self.debug:
+            problems.append("DEBUG must be false")
+        if "*" in self.allowed_origins:
+            problems.append("ALLOWED_ORIGINS must not contain '*'")
+        if self.payment_provider == "fake":
+            problems.append("PAYMENT_PROVIDER=fake is not allowed (use 'none' or a real gateway)")
+        if len(self.metrics_token.get_secret_value()) < 16:
+            problems.append("METRICS_TOKEN must be at least 16 characters")
+        if not self.database_url:
+            problems.append("DATABASE_URL is required")
+        if problems:
+            raise ValueError("Unsafe production configuration: " + "; ".join(problems))
+        return self
 
 
 @lru_cache
