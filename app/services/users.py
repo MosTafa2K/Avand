@@ -23,13 +23,15 @@ class UserService:
     async def create(self, data: UserCreate) -> User:
         if await self.repository.get_by_email(str(data.email)):
             raise ConflictError("A user with this email already exists")
-        return await self.repository.add(
-            User(
-                email=str(data.email).lower(),
-                full_name=data.full_name,
-                hashed_password=hash_password(data.password),
-            )
+        user = User(
+            email=str(data.email).lower(),
+            full_name=data.full_name,
+            hashed_password=await hash_password_async(data.password),
         )
+        try:
+            return await self.repository.add(user)
+        except IntegrityError as exc:  # concurrent registration with the same email
+            raise ConflictError("A user with this email already exists") from exc
 
     async def get(self, user_id: UUID) -> User | None:
         return await self.repository.get(user_id)
