@@ -180,7 +180,7 @@ All API routes use the `/api/v1` prefix by default. Protected endpoints require 
 | `GET` | `/booths/me` | Yes | Lists your booths (currently each vendor can have one booth). |
 | `GET` | `/booths/{booth_id}` | No | Views an active booth. |
 | `GET` | `/booths/{booth_id}/products` | No | Lists active products in an active booth, with pagination. |
-| `PATCH` | `/booths/{booth_id}` | Yes | Updates a booth you own. |
+| `PATCH` | `/booths/{booth_id}` | Yes | Updates a booth you own, including its `is_active` status (send `{"is_active": false}` to deactivate it). |
 | `DELETE` | `/booths/{booth_id}` | Yes | Deletes a booth you own. A booth whose products appear in orders cannot be deleted (`409`); deactivate it instead. |
 
 ### Categories
