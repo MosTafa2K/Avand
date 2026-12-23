@@ -1,11 +1,14 @@
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import hash_password, verify_password
+from app.core.config import get_settings
+from app.core.security import hash_password_async, verify_password_async
 from app.models.user import User
 from app.repositories.users import UserRepository
 from app.schemas.user import UserCreate, UserUpdate
+from app.services.auth import AuthService
 
 
 class ConflictError(Exception):
@@ -46,9 +49,10 @@ class UserService:
     async def change_password(
         self, user: User, current_password: str, new_password: str
     ) -> None:
-        if not verify_password(current_password, user.hashed_password):
+        if not await verify_password_async(current_password, user.hashed_password):
             raise InvalidCurrentPasswordError
-        user.hashed_password = hash_password(new_password)
+        user.hashed_password = await hash_password_async(new_password)
+        await AuthService(self.repository.session, get_settings()).revoke_all(user)
         await self.repository.session.commit()
 
     async def list(self, page: int, size: int, search: str | None = None) -> tuple[list[User], int]:
