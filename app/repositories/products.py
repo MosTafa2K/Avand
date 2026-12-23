@@ -120,6 +120,7 @@ class ProductRepository:
 
         if active_only:
             conditions.append(Product.is_active.is_(True))
+            conditions.append(Booth.is_active.is_(True))
 
         if search:
             conditions.append(
@@ -154,7 +155,7 @@ class ProductRepository:
         sort_expression = sort_expression.asc() if sort_order == "asc" else sort_expression.desc()
 
         result = await self.session.execute(
-            query.order_by(sort_expression).offset((page - 1) * size).limit(size)
+            query.order_by(sort_expression, Product.id).offset((page - 1) * size).limit(size)
         )
 
         products = []
@@ -163,9 +164,6 @@ class ProductRepository:
             product.average_rating = float(rating or 0)
             product.sold_count = int(sold or 0)
             products.append(product)
-
-        if min_rating is not None:
-            count_query = count_query.outerjoin(ratings, ratings.c.product_id == Product.id)
 
         total = await self.session.scalar(count_query)
 
