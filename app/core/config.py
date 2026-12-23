@@ -15,8 +15,8 @@ class Settings(BaseSettings):
     debug: bool = False
     api_v1_prefix: str = "/api/v1"
     secret_key: SecretStr = Field(min_length=32)
-    access_token_expire_minutes: int = 30
-    refresh_token_expire_days: int = 7
+    access_token_expire_minutes: int = Field(default=30, ge=1)
+    refresh_token_expire_days: int = Field(default=7, ge=1)
     database_url: str = ""
     allowed_origins: list[str] = ["http://localhost:3000"]
     log_level: str = "INFO"
