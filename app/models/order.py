@@ -67,6 +67,12 @@ class Order(Base):
         ),
         UniqueConstraint("user_id", "idempotency_key", name="unique_order_idempotency_key"),
         Index("ix_orders_status_created_at", "status", "created_at"),
+        Index("ix_orders_user_created_at", "user_id", "created_at"),
+        Index(
+            "ix_orders_pending_expiry",
+            "expires_at",
+            postgresql_where=text("status = 'pending_payment'"),
+        ),
     )
 
 
