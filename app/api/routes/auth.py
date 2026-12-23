@@ -37,6 +37,10 @@ async def _authenticate(
     await ratelimit.hit(pair_key, settings.login_max_attempts, window)
     await ratelimit.hit(ip_key, settings.login_max_attempts_per_ip, window)
     await ratelimit.hit(account_key, settings.login_max_attempts_per_account, window)
+
+    user = await UserRepository(db).get_by_email(account)
+    valid = await verify_password_async(password, user.hashed_password if user else None)
+    if not valid or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password"
         )
