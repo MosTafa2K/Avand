@@ -1,9 +1,18 @@
-from fastapi import APIRouter, HTTPException, Query, status
+from uuid import UUID
 
-from app.api.deps import CurrentUser, DBSession
+from fastapi import APIRouter, Header, HTTPException, Query, status
+
+from app.api.deps import CurrentUser, DBSession, RequiredAdmin
 from app.schemas.common import Page
-from app.schemas.order import OrderCreate, OrderRead
-from app.services.orders import InsufficientStockError, OrderService, ProductUnavailableError
+from app.schemas.order import OrderCreate, OrderRead, PaymentRead, RefundRequest
+from app.services.orders import (
+    InsufficientStockError,
+    OrderNotFoundError,
+    OrderService,
+    OrderStateError,
+    ProductUnavailableError,
+)
+from app.services.payments import PaymentsDisabledError
 
 router = APIRouter()
 
@@ -43,10 +52,30 @@ async def list_orders(
 
 
 @router.post("", response_model=OrderRead, status_code=status.HTTP_201_CREATED)
-async def create_order(data: OrderCreate, db: DBSession, user: CurrentUser):
-    try:
-        return await OrderService(db).create_order(user.id, data)
-    except ProductUnavailableError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except InsufficientStockError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+async def create_order(
+    data: OrderCreate,
+    db: DBSession,
+    user: CurrentUser,
+    idempotency_key: str | None = Header(default=None, min_length=8, max_length=100),
+):
+    return await _run(OrderService(db).create_order(user.id, data, idempotency_key))
+
+
+@router.get("/{order_id}", response_model=OrderRead)
+async def get_order(order_id: UUID, db: DBSession, user: CurrentUser):
+    return await _run(OrderService(db).get(order_id, user.id))
+
+
+@router.post("/{order_id}/pay", response_model=PaymentRead)
+async def pay_order(order_id: UUID, db: DBSession, user: CurrentUser):
+    return await _run(OrderService(db).start_payment(order_id, user.id))
+
+
+@router.post("/{order_id}/cancel", response_model=OrderRead)
+async def cancel_order(order_id: UUID, db: DBSession, user: CurrentUser):
+    return await _run(OrderService(db).cancel(order_id, user.id))
+
+
+@router.post("/{order_id}/refund", response_model=OrderRead)
+async def refund_order(order_id: UUID, data: RefundRequest, db: DBSession, _: RequiredAdmin):
+    return await _run(OrderService(db).refund_order(order_id, data.restock))
