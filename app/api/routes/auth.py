@@ -1,15 +1,12 @@
 from typing import Annotated
-from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser, DBSession
 from app.core import ratelimit
 from app.core.config import Settings, get_settings
-from app.core.security import TokenType, create_token, verify_password
-from app.db import get_db
+from app.core.security import verify_password_async
 from app.repositories.users import UserRepository
 from app.schemas.auth import ChangePasswordRequest, LoginRequest, RefreshRequest, TokenResponse
 from app.schemas.user import UserCreate, UserRead
@@ -71,7 +68,6 @@ async def change_password(
     await ratelimit.hit(key, settings.login_max_attempts, settings.login_window_seconds)
     try:
         await UserService(db).change_password(user, data.current_password, data.new_password)
-        return {"detail": "Password has changed successfully"}
     except InvalidCurrentPasswordError as exc:
         raise HTTPException(status_code=400, detail="Current password is incorrect") from exc
     await ratelimit.reset(key)
