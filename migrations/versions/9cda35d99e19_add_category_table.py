@@ -1,6 +1,6 @@
 """add category table."""
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = '9cda35d99e19'
 down_revision = '204a62c8503d'

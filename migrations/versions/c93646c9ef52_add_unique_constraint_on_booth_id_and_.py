@@ -1,6 +1,5 @@
 """add unique constraint on booth_id and name."""
 from alembic import op
-import sqlalchemy as sa
 
 revision = 'c93646c9ef52'
 down_revision = 'eebab6df4f66'
