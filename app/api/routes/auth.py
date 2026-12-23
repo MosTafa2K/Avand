@@ -17,6 +17,9 @@ from app.services.auth import AuthService, InvalidTokenError
 from app.services.users import ConflictError, InvalidCurrentPasswordError, UserService
 
 router = APIRouter()
+AppSettings = Annotated[Settings, Depends(get_settings)]
+
+
 def _client_ip(request: Request) -> str:
     # Behind a proxy, run uvicorn with --proxy-headers so this is the real client.
     return request.client.host if request.client else "unknown"
@@ -43,7 +46,12 @@ async def _authenticate(
 
 
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-async def register(data: UserCreate, db: Annotated[AsyncSession, Depends(get_db)]):
+async def register(data: UserCreate, request: Request, db: DBSession, settings: AppSettings):
+    await ratelimit.hit(
+        ratelimit.rate_key("register", _client_ip(request)),
+        settings.register_max_per_ip,
+        settings.register_window_seconds,
+    )
     try:
         return await UserService(db).create(data)
     except ConflictError as exc:
