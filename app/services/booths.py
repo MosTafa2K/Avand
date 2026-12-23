@@ -124,6 +124,12 @@ class BoothService:
         )
         if has_orders:
             raise ConflictError("This booth has order history; deactivate it instead of deleting")
-        await self.booths.delete(booth_id)
-        await self.session.commit()
+        try:
+            await self.booths.delete(booth_id)
+            await self.session.commit()
+        except IntegrityError as exc:  # an order arrived after the check above
+            await self.session.rollback()
+            raise ConflictError(
+                "This booth has order history; deactivate it instead of deleting"
+            ) from exc
         return True
