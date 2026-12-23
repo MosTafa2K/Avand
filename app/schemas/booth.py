@@ -20,7 +20,9 @@ class BoothCreate(BaseModel):
     @model_validator(mode="after")
     def validate_slug(self):
         if not self.slug:
-            self.slug = slugify(self.name)
+            self.slug = slugify(self.name, max_length=140)
+        if len(self.slug) < 2:
+            raise ValueError("Could not generate a slug from the name; provide one explicitly")
         return self
 
 
