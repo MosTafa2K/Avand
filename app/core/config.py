@@ -29,6 +29,25 @@ class Settings(BaseSettings):
     cache_ttl_seconds: int = Field(default=60, ge=1)
     cache_invalidate_ttl_seconds: int = Field(default=0, ge=0)  # 0 = no expiry
     cache_single_flight: bool = True
+
+    # Login / registration throttling
+    rate_limit_enabled: bool = True
+    rate_limit_backend: Literal["redis", "memory"] = "redis"
+    login_max_attempts: int = Field(default=5, ge=1)  # per IP + account
+    login_max_attempts_per_ip: int = Field(default=30, ge=1)
+    login_max_attempts_per_account: int = Field(default=100, ge=1)
+    login_window_seconds: int = Field(default=900, ge=1)
+    register_max_per_ip: int = Field(default=20, ge=1)
+    register_window_seconds: int = Field(default=3600, ge=1)
+
+    # Payments. "fake" is for development and tests only; "none" disables checkout.
+    payment_provider: Literal["fake", "none"] = "fake"
+    payment_webhook_secret: SecretStr = SecretStr("")
+    payment_timeout_minutes: int = Field(default=15, ge=1)
+    order_expiry_check_seconds: int = Field(default=60, ge=0)  # 0 = disabled
+
+    metrics_token: SecretStr = SecretStr("")
+
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
         env_file_encoding="utf-8",
