@@ -17,9 +17,9 @@ async def list_booths(
     db: DBSession,
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=100),
-    only_active: bool = Query(True),
 ):
-    items, total = await BoothService(db).list_booth(page, size, only_active)
+    # Deactivated booths are only visible to their owner, through /booths/me.
+    items, total = await BoothService(db).list_booth(page, size, True)
     return Page(items=items, total=total, page=page, size=size)
 
 
