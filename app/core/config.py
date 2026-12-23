@@ -10,7 +10,7 @@ PLACEHOLDER_MARKERS = ("replace", "change-me", "changeme", "test-secret")
 
 
 class Settings(BaseSettings):
-    app_name: str = "FastAPI Starter"
+    app_name: str = "Avand"
     environment: str = "development"
     debug: bool = False
     api_v1_prefix: str = "/api/v1"
