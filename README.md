@@ -7,14 +7,16 @@ This project is designed as a foundation for a marketplace: it currently covers 
 ## What can Avand do?
 
 - Create an account and log in.
-- Authenticate requests using JWT access and refresh tokens.
+- Authenticate requests using JWT access tokens and single-use, revocable refresh tokens.
+- Throttle repeated login and registration attempts.
 - Manage user profiles.
 - Create a vendor profile automatically when needed.
 - Create and manage booths.
 - Add, edit, and remove products from booths, and organize them into categories.
 - Browse active booths and products without logging in.
 - Search products by name or description and browse paginated results.
-- Place orders (stock is checked and reduced automatically) and view your order history.
+- Place orders (stock is reserved until payment), pay, cancel, refund, and view your order history.
+- Review products you have bought.
 - Show sales statistics to booth owners (orders, items sold, revenue, average order value).
 - Show platform-wide statistics to admins (overall sales, top-selling products, sales per category).
 - Cache the heavy statistics in Redis, with a choice between time-based expiry and invalidation on new orders (see [Caching](#caching-redis)).
@@ -37,6 +39,8 @@ This project is designed as a foundation for a marketplace: it currently covers 
 | PyJWT | Creating and validating JWTs |
 | pwdlib / Argon2 | Secure password hashing |
 | Locust | Load testing |
+| Prometheus client | Metrics |
+| pytest | Automated tests |
 | uv | Managing dependencies and the Python environment |
 | Ruff | Linting and formatting |
 
@@ -134,6 +138,14 @@ Avand loads its configuration from environment variables and the `.env` file.
 | `CACHE_TTL_SECONDS` | Cache lifetime in `ttl` mode | `60` |
 | `CACHE_INVALIDATE_TTL_SECONDS` | Safety expiry in `invalidate` mode (`0` = never expire) | `0` |
 | `CACHE_SINGLE_FLIGHT` | Let only one request rebuild a missing cache entry | `true` |
+| `RATE_LIMIT_ENABLED` | Throttle login and registration | `true` |
+| `LOGIN_MAX_ATTEMPTS` | Failed logins per IP and account in one window | `5` |
+| `PAYMENT_PROVIDER` | `fake` (development only) or `none` (checkout disabled) | `fake` |
+| `PAYMENT_WEBHOOK_SECRET` | HMAC key for payment callbacks | a long random value |
+| `PAYMENT_TIMEOUT_MINUTES` | How long an unpaid order holds stock | `15` |
+| `METRICS_TOKEN` | Bearer token for `/metrics` (required in production) | a long random value |
+
+With `ENVIRONMENT=production` the application refuses to start if the settings are unsafe.
 
 Example database URL:
 
@@ -159,7 +171,9 @@ All API routes use the `/api/v1` prefix by default. Protected endpoints require 
 | `POST` | `/auth/register` | No | Creates a user account. |
 | `POST` | `/auth/login` | No | Logs in and returns tokens. |
 | `POST` | `/auth/change-password` | Yes | Changes your password after verifying the current password. |
-| `POST` | `/auth/refresh` | No | Refreshes the token pair. |
+| `POST` | `/auth/refresh` | No | Exchanges a refresh token for a new pair. Each refresh token works once; reusing one ends that session. |
+| `POST` | `/auth/logout` | No | Revokes the session of the given refresh token. |
+| `POST` | `/auth/logout-all` | Yes | Invalidates all your tokens. |
 | `POST` | `/auth/token` | No | Provides an OAuth2-compatible token endpoint. |
 
 ### Users
@@ -167,17 +181,17 @@ All API routes use the `/api/v1` prefix by default. Protected endpoints require 
 | Method | Endpoint | Login required? | What it does |
 |---|---|---|---|
 | `GET` | `/users/me` | Yes | Shows your profile. |
-| `GET` | `/users` | Yes | Lists users with pagination and optional search. |
-| `GET` | `/users/{user_id}` | Yes | Gets a user by ID. |
+| `GET` | `/users` | Admin | Lists users with pagination and optional search. |
+| `GET` | `/users/{user_id}` | Yes | Gets your own account (admins: any account). |
 | `PATCH` | `/users/{user_id}` | Yes | Updates a user, subject to authorization rules. |
 
 ### Booths
 
 | Method | Endpoint | Login required? | What it does |
 |---|---|---|---|
-| `GET` | `/booths` | No | Browses active booths (`only_active` is `true` by default). |
+| `GET` | `/booths` | No | Browses active booths. |
 | `POST` | `/booths` | Yes | Creates a booth for you. A vendor profile is created if needed. |
-| `GET` | `/booths/me` | Yes | Lists your booths (currently each vendor can have one booth). |
+| `GET` | `/booths/me` | Yes | Lists your booths (a vendor can have several). |
 | `GET` | `/booths/{booth_id}` | No | Views an active booth. |
 | `GET` | `/booths/{booth_id}/products` | No | Lists active products in an active booth, with pagination. |
 | `PATCH` | `/booths/{booth_id}` | Yes | Updates a booth you own, including its `is_active` status (send `{"is_active": false}` to deactivate it). |
@@ -201,6 +215,9 @@ A product can be assigned to a category with `category_id` when it is created or
 | `GET` | `/products/me/booths/{booth_id}` | Yes | Lists your booth's products, including inactive ones. |
 | `GET` | `/products/{product_id}` | No | Views an active product. |
 | `PATCH` | `/products/{product_id}` | Yes | Updates a product you own. A name that already exists in the booth returns `409`. |
+| `POST` | `/products/{product_id}/stock` | Yes | Adds or removes stock (`{"delta": 5}`) without overwriting concurrent orders. |
+| `GET` | `/products/{product_id}/reviews` | No | Lists reviews. |
+| `POST` | `/products/{product_id}/reviews` | Yes | Reviews a product you have paid for (once). |
 | `DELETE` | `/products/{product_id}` | Yes | Deletes a product you own. If the product appears in orders it is deactivated instead, so order history stays intact. |
 
 Supported `/products` query parameters include `search`, `min_price`, `max_price`, `min_rating`,
@@ -210,8 +227,12 @@ Supported `/products` query parameters include `search`, `min_price`, `max_price
 
 | Method | Endpoint | Login required? | What it does |
 |---|---|---|---|
-| `POST` | `/orders` | Yes | Places an order. Checks stock, reduces it, and stores the price at the time of purchase. |
-| `GET` | `/orders` | Yes | Lists your orders with pagination and optional `product_search`. |
+| `POST` | `/orders` | Yes | Reserves stock and creates a `pending_payment` order. Send an `Idempotency-Key` header (8–100 characters) so retries do not create duplicates. |
+| `GET` | `/orders` | Yes | Lists your orders, with optional `product_search`. |
+| `GET` | `/orders/{order_id}` | Yes | Shows one of your orders. |
+| `POST` | `/orders/{order_id}/pay` | Yes | Starts a payment and returns `payment_url`. |
+| `POST` | `/orders/{order_id}/cancel` | Yes | Cancels an unpaid order and returns the stock. |
+| `POST` | `/orders/{order_id}/refund` | Admin | Refunds a paid order (`{"restock": true}` if the goods are back). |
 
 Request body for `POST /orders`:
 
@@ -223,10 +244,25 @@ Request body for `POST /orders`:
 }
 ```
 
-It returns `201` on success, `404` if a product is unavailable (missing, inactive, or in an inactive booth), and `409` if there is not enough stock. There is no payment step yet, so a new order is stored with the status `completed`, and only `completed` orders count as sales in the statistics.
+Order states:
 
-For example, `GET /orders?product_search=عسل` returns only your orders containing a product
-whose name matches «عسل».
+```text
+pending_payment ──paid──> paid ──admin refund──> refunded
+       └── cancelled by the user, or not paid in time ──> cancelled
+```
+
+Only `paid` orders count as sales.
+
+### Payments
+
+| Method | Endpoint | Who can use it | What it does |
+|---|---|---|---|
+| `POST` | `/payments/webhook` | Payment provider | Signed callback (`X-Signature`: HMAC-SHA256 of the body). Safe to repeat. |
+| `POST` | `/payments/fake/{reference}/complete` | Development only | Simulates a payment. |
+| `GET` | `/payments` | Admin | Lists payments; `status=refund_required` shows money received for orders that could not be paid. |
+| `POST` | `/payments/{payment_id}/refund` | Admin | Refunds such a payment. |
+
+**No real payment gateway is connected yet.** To sell for real, implement the provider interface in `app/services/payments.py` for your gateway and verify each callback with it.
 
 ### Analytics
 
@@ -259,7 +295,7 @@ Other behaviour:
 
 - On a cache miss, concurrent requests for the same entry wait for a single database query instead of all running it (`CACHE_SINGLE_FLIGHT`). This protects against a cache stampede within one server process.
 - If Redis is unavailable, requests fall back to the database instead of failing.
-- For production, configure Redis with a memory limit and the `allkeys-lru` eviction policy so that the least recently used entries are removed when memory is full.
+- For production, configure Redis with a memory limit and the `volatile-lru` eviction policy so that the least recently used entries are removed when memory is full.
 
 ### Load test summary
 
@@ -348,7 +384,8 @@ Avand uses separate layers so each part of the application has a focused respons
 │   ├── db.py                # Database engine and sessions
 │   ├── middleware.py        # Request middleware
 │   └── main.py              # Application entry point
-├── docs/                    # Extra documentation (caching and load-test results)
+├── deploy/                  # Service, proxy, backup and alert files
+├── docs/                    # Deployment, caching and load-test results
 ├── migrations/              # Alembic migrations
 ├── scripts/                 # Demo data, load-test runner, and cache checks
 ├── tests/                   # Automated tests and Locust load tests
@@ -389,7 +426,18 @@ Undo the most recent migration:
 uv run alembic downgrade -1
 ```
 
-For database-backed tests, use a separate test database rather than your development or production database.
+## Tests
+
+The tests need a separate PostgreSQL database whose name ends in `_test`. **It is wiped on every run.**
+
+```bash
+createdb avand_test
+TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/avand_test uv run pytest
+```
+
+## Deployment
+
+See [docs/deployment.md](docs/deployment.md) for installation, releases, migrations, backups and monitoring.
 
 ## Security notes
 
@@ -403,8 +451,9 @@ For database-backed tests, use a separate test database rather than your develop
 - Use a strong, unique secret key.
 - Configure CORS for the origins your application actually needs.
 - Disable debug mode in production.
+- Only admins can list users.
 
-Before deploying to production, consider additional safeguards such as rate limiting, token revocation and rotation, email verification, account recovery, audit logging, TLS, and database access restrictions.
+Email verification, account recovery and audit logging are not implemented yet.
 
 ## License
 
