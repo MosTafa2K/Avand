@@ -1,10 +1,7 @@
-from httpx import ASGITransport, AsyncClient
-
-from app.main import app
+from tests.conftest import API
 
 
-async def test_health():
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.get("/api/v1/health")
+async def test_health(client):
+    response = await client.get(f"{API}/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
