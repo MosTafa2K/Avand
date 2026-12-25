@@ -1,5 +1,5 @@
 [project]
-name = "fastapi-starter"
+name = "avand-project"
 version = "0.1.0"
 description = "Avand multi-vendor marketplace API"
 requires-python = ">=3.12"
@@ -17,7 +17,6 @@ dependencies = [
   "python-multipart>=0.0.33",
   "python-slugify>=9.1.3",
   "redis>=8.2.0",
-  "prometheus-client>=0.21,<1.0",
 ]
 [dependency-groups]
 dev = [
