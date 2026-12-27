@@ -5,17 +5,20 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    image: avand-app
+    restart: unless-stopped
     ports:
       - "8000:8000"
     env_file:
       - .env
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
   db:
-    container_name: avand-dbs
+    container_name: avand-db
+    shm_size: '1g'
     restart: unless-stopped
     image: postgres:17
     environment:
@@ -34,7 +37,13 @@ services:
       timeout: 5s
       retries: 5
   migrate:
-    image: avand
+    image: avand-app
+    pull_policy: "never"
+    command: ["uv", "run", "alembic", "upgrade", "head"]
+    env_file:
+      - .env
+    depends_on:
+      - db
   redis:
     container_name: avand-redis
     image: redis:8.2-m01-alpine
