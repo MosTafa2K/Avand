@@ -6,7 +6,7 @@ services:
       context: .
       dockerfile: Dockerfile
     image: avand-app
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+    command: ["uv", "run", "--no-sync", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
     restart: unless-stopped
     ports:
       - "8000:8000"
@@ -49,7 +49,8 @@ services:
     env_file:
       - .env
     depends_on:
-      - db
+      db:
+        condition: service_healthy
   redis:
     container_name: avand-redis
     image: redis:8.2-m01-alpine
