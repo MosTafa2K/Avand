@@ -6,6 +6,7 @@ services:
       context: .
       dockerfile: Dockerfile
     image: avand-app
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
     restart: unless-stopped
     ports:
       - "8000:8000"
@@ -16,6 +17,11 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/ready')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
   db:
     container_name: avand-db
     shm_size: '1g'
