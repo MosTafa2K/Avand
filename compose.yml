@@ -62,6 +62,16 @@ services:
       timeout: 30s
       retries: 5
       start_period: 30s
-
+  nginx:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/nginx.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+  
 volumes:
   postgres_data:
