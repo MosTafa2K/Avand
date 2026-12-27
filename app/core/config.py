@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(default=30, ge=1)
     refresh_token_expire_days: int = Field(default=7, ge=1)
     database_url: str = ""
+    enable_docs: bool = True
     allowed_origins: list[str] = ["http://localhost:3000"]
     log_level: str = "INFO"
     db_pool_size: int = Field(default=20, ge=1)
