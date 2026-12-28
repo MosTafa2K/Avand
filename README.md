@@ -39,7 +39,6 @@ This project is designed as a foundation for a marketplace: it currently covers 
 | PyJWT | Creating and validating JWTs |
 | pwdlib / Argon2 | Secure password hashing |
 | Locust | Load testing |
-| Prometheus client | Metrics |
 | pytest | Automated tests |
 | uv | Managing dependencies and the Python environment |
 | Ruff | Linting and formatting |
@@ -143,7 +142,6 @@ Avand loads its configuration from environment variables and the `.env` file.
 | `PAYMENT_PROVIDER` | `fake` (development only) or `none` (checkout disabled) | `fake` |
 | `PAYMENT_WEBHOOK_SECRET` | HMAC key for payment callbacks | a long random value |
 | `PAYMENT_TIMEOUT_MINUTES` | How long an unpaid order holds stock | `15` |
-| `METRICS_TOKEN` | Bearer token for `/metrics` (required in production) | a long random value |
 
 With `ENVIRONMENT=production` the application refuses to start if the settings are unsafe.
 

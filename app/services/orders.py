@@ -12,7 +12,6 @@ from sqlalchemy.orm import selectinload
 
 from app.core.cache import invalidate_sales
 from app.core.config import get_settings
-from app.core.metrics import PAYMENTS_NEEDING_REFUND
 from app.models.booth import Booth
 from app.models.order import (
     MAX_ORDER_TOTAL,
@@ -262,7 +261,6 @@ class OrderService:
         if order.status != OrderStatus.PENDING_PAYMENT:
             payment.status = PaymentStatus.REFUND_REQUIRED
             await self.session.commit()
-            PAYMENTS_NEEDING_REFUND.inc()
             logger.error("payment %s needs a refund: order is %s", payment.id, order.status)
             return payment
         payment.status = PaymentStatus.SUCCEEDED

@@ -47,8 +47,6 @@ class Settings(BaseSettings):
     payment_timeout_minutes: int = Field(default=15, ge=1)
     order_expiry_check_seconds: int = Field(default=60, ge=0)  # 0 = disabled
 
-    metrics_token: SecretStr = SecretStr("")
-
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
         env_file_encoding="utf-8",
@@ -82,8 +80,6 @@ class Settings(BaseSettings):
             problems.append("ALLOWED_ORIGINS must not contain '*'")
         if self.payment_provider == "fake":
             problems.append("PAYMENT_PROVIDER=fake is not allowed (use 'none' or a real gateway)")
-        if len(self.metrics_token.get_secret_value()) < 16:
-            problems.append("METRICS_TOKEN must be at least 16 characters")
         if not self.database_url:
             problems.append("DATABASE_URL is required")
         if problems:

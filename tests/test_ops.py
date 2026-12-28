@@ -19,12 +19,6 @@ async def test_each_request_is_logged_once(client, caplog):
     assert [r.levelno for r in records.values()] == [logging.INFO]
 
 
-async def test_ready_and_metrics(client):
-    assert (await client.get(f"{API}/ready")).status_code == 200
-    body = (await client.get("/metrics")).text
-    assert "avand_http_requests_total" in body
-
-
 def test_production_refuses_unsafe_settings():
     with pytest.raises(ValidationError, match="Unsafe production configuration"):
         Settings(environment="production", secret_key="replace-" + "x" * 40, debug=True)

@@ -35,7 +35,6 @@ os.environ.update(
     PAYMENT_WEBHOOK_SECRET="test-webhook-secret",
     PAYMENT_TIMEOUT_MINUTES="15",
     ORDER_EXPIRY_CHECK_SECONDS="0",
-    METRICS_TOKEN="",
 )
 
 from httpx import ASGITransport, AsyncClient  # noqa: E402

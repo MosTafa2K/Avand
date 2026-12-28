@@ -62,10 +62,3 @@ PGDATABASE_URL=postgresql://USER:PASSWORD@localhost/avand_restore bash deploy/re
 ## Daily maintenance
 
 Run `python scripts/cleanup_tokens.py` once a day. Unpaid orders are cancelled by the application itself.
-
-## Monitoring
-
-- Scrape `http://127.0.0.1:8001/metrics` and `:8002/metrics` with Prometheus, using job name `avand` and the `METRICS_TOKEN` as bearer token.
-- Load `deploy/prometheus-alerts.yml`, and connect Alertmanager so the alerts reach a person.
-- Point an external uptime check at `https://your-domain/api/v1/ready`.
-- Read logs with `journalctl -u 'avand@*'`. Every line carries the request ID.
