@@ -1,13 +1,11 @@
 import asyncio
-import hmac
 import logging
 from contextlib import asynccontextmanager, suppress
 
 import httpx
-from fastapi import FastAPI, Header, HTTPException, Request, Response
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app.api.router import api_router
 from app.core.cache import close_redis
@@ -68,14 +66,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(api_router, prefix=settings.api_v1_prefix)
-
-
-@app.get("/metrics", include_in_schema=False)
-async def metrics(authorization: str = Header(default="")):
-    token = settings.metrics_token.get_secret_value()
-    if token and not hmac.compare_digest(authorization.encode(), f"Bearer {token}".encode()):
-        raise HTTPException(status_code=401, detail="Unauthorized")
-    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.exception_handler(Exception)
