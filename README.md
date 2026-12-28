@@ -129,7 +129,12 @@ Avand loads its configuration from environment variables and the `.env` file.
 | `SECRET_KEY` | Key used to sign JWTs | Use a strong, private value |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token lifetime | `30` |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh token lifetime | `7` |
+| `ENABLE_DOCS` | Enable the interactive API docs at `/docs` and `/redoc` | `true` |
 | `DATABASE_URL` | PostgreSQL connection URL | `postgresql+asyncpg://...` |
+| `DB_POOL_SIZE` | Persistent database connections per application process | `20` |
+| `DB_MAX_OVERFLOW` | Extra connections allowed above the pool size | `20` |
+| `DB_POOL_TIMEOUT` | Seconds to wait for a database connection | `30` |
+| `DB_POOL_RECYCLE` | Recycle connections after this many seconds (`0` disables recycling) | `1800` |
 | `ALLOWED_ORIGINS` | Allowed origins for CORS | `http://localhost:3000` |
 | `LOG_LEVEL` | Logging level | `INFO` |
 | `REDIS_URL` | Redis connection URL (used only when caching is on) | `redis://localhost:6379/0` |
@@ -138,10 +143,19 @@ Avand loads its configuration from environment variables and the `.env` file.
 | `CACHE_INVALIDATE_TTL_SECONDS` | Safety expiry in `invalidate` mode (`0` = never expire) | `0` |
 | `CACHE_SINGLE_FLIGHT` | Let only one request rebuild a missing cache entry | `true` |
 | `RATE_LIMIT_ENABLED` | Throttle login and registration | `true` |
+| `RATE_LIMIT_BACKEND` | Shared `redis` limits or per-process in-memory limits (`memory`) | `redis` |
 | `LOGIN_MAX_ATTEMPTS` | Failed logins per IP and account in one window | `5` |
+| `LOGIN_MAX_ATTEMPTS_PER_IP` | Failed logins allowed per IP in one window | `30` |
+| `LOGIN_MAX_ATTEMPTS_PER_ACCOUNT` | Failed logins allowed per account in one window | `100` |
+| `LOGIN_WINDOW_SECONDS` | Login rate-limit window | `900` |
+| `REGISTER_MAX_PER_IP` | Registrations allowed per IP in one window | `20` |
+| `REGISTER_WINDOW_SECONDS` | Registration rate-limit window | `3600` |
 | `PAYMENT_PROVIDER` | `fake` (development only) or `none` (checkout disabled) | `fake` |
 | `PAYMENT_WEBHOOK_SECRET` | HMAC key for payment callbacks | a long random value |
 | `PAYMENT_TIMEOUT_MINUTES` | How long an unpaid order holds stock | `15` |
+| `ORDER_EXPIRY_CHECK_SECONDS` | How often the app cancels expired unpaid orders (`0` disables the background check) | `60` |
+
+Rate limits use Redis by default and fall back to in-process memory if Redis is unavailable. Set `RATE_LIMIT_BACKEND=memory` to use memory directly; in a multi-process deployment, Redis is needed to share limits between processes.
 
 With `ENVIRONMENT=production` the application refuses to start if the settings are unsafe.
 
@@ -435,7 +449,13 @@ TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/avand_te
 
 ## Deployment
 
-See [docs/deployment.md](docs/deployment.md) for installation, releases, migrations, backups and monitoring.
+The repository includes a Docker Compose stack for the API, PostgreSQL, Redis, migrations, and nginx. After creating `.env` from `.env.example`, set `DATABASE_URL` to use the Compose database hostname (for example `postgresql+asyncpg://your_database_user:your_database_password@db:5432/your_database_name`), then start the stack:
+
+```bash
+docker compose up --build -d
+```
+
+The API is exposed through nginx on port `80`. For a single Linux server deployment with systemd, releases, and backups, see [docs/deployment.md](docs/deployment.md).
 
 ## Security notes
 
