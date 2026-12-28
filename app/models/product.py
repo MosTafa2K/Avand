@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -60,10 +61,27 @@ class Product(Base):
     reviews: Mapped[list["Review"]] = relationship(
         back_populates="product", cascade="all, delete-orphan"
     )
-    order_items: Mapped[list["OrderItem"]] = relationship(back_populates="product")
+    order_items: Mapped[list["OrderItem"]] = relationship(
+        back_populates="product", passive_deletes="all"
+    )
 
     __table_args__ = (
         CheckConstraint("price >= 0", name="check_price_non_negative"),
         CheckConstraint("stock >= 0", name="check_stock_non_negative"),
         UniqueConstraint("booth_id", "name", name="unique_booth_id_and_name"),
+        Index("ix_products_active_price", "is_active", "price"),
+        Index("ix_products_active_created_at", "is_active", "created_at"),
+        Index("ix_products_active_booth_created_at", "is_active", "booth_id", "created_at"),
+        Index(
+            "idx_products_name_trgm",
+            "name",
+            postgresql_using="gin",
+            postgresql_ops={"name": "gin_trgm_ops"},
+        ),
+        Index(
+            "idx_products_description_trgm",
+            "description",
+            postgresql_using="gin",
+            postgresql_ops={"description": "gin_trgm_ops"},
+        ),
     )

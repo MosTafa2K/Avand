@@ -1,14 +1,14 @@
-from logging.config import fileConfig
 import asyncio
+from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+from app import models  # noqa: F401
 from app.core.config import get_settings
 from app.db import Base
-from app import models  # noqa: F401
 
-config = context.config
+config = context.config  
 config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
 if config.config_file_name:
     fileConfig(config.config_file_name)

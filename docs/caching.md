@@ -1,5 +1,7 @@
 # Caching the analytics endpoints
 
+> Note: the load-test numbers below were measured before order payment was added. A sale is now an order with status `paid`.
+
 This document explains how Avand caches its heavy statistics endpoints with Redis, and shows the load-test results measured before and after adding the cache.
 
 ## Which endpoints are cached

@@ -13,8 +13,10 @@ from sqlalchemy import delete, func, select
 # Make the project importable when this file is run directly.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.core.config import get_settings
 from app.db import session_factory
 from app.models.booth import Booth
+from app.models.order import OrderItem
 from app.models.product import Product
 
 BOOTH_SLUGS = ("demo-booth-1", "demo-booth-2", "demo-booth-3")
@@ -45,6 +47,8 @@ VARIANTS = (
 
 
 async def replace_products() -> None:
+    if get_settings().is_production:
+        raise SystemExit("Refusing to run a development script with ENVIRONMENT=production")
     rng = random.Random(20261126)
 
     async with session_factory() as session:
@@ -59,6 +63,8 @@ async def replace_products() -> None:
         if len(booths) != len(BOOTH_SLUGS):
             raise RuntimeError("The three demo booths must exist before replacing products.")
 
+        if await session.scalar(select(OrderItem.id).limit(1)):
+            raise RuntimeError("Orders exist; use an empty development database.")
         await session.execute(delete(Product))
 
         names = [f"{category} {variant}" for category in CATEGORIES for variant in VARIANTS]

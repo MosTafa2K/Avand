@@ -17,6 +17,7 @@ from sqlalchemy import delete, select, update
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app.core.config import get_settings
 from app.core.security import hash_password
 from app.db import session_factory
 from app.models.order import Order, OrderItem
@@ -35,6 +36,8 @@ ORDER_IDS = (
 
 
 async def seed() -> None:
+    if get_settings().is_production:
+        raise SystemExit("Refusing to run a development script with ENVIRONMENT=production")
     async with session_factory() as session:
         customer = await session.scalar(select(User).where(User.email == CUSTOMER_EMAIL))
         legacy_customer = await session.scalar(
@@ -77,10 +80,10 @@ async def seed() -> None:
             raise RuntimeError("Run scripts/seed_demo_data.py before seeding orders.")
 
         order_specs = (
-            ("pending", ((0, 1), (1, 2))),
-            ("processing", ((2, 1), (3, 1), (4, 2))),
-            ("shipped", ((1, 3), (5, 1))),
-            ("delivered", ((0, 2), (2, 1), (5, 2))),
+            ("paid", ((0, 1), (1, 2))),
+            ("paid", ((2, 1), (3, 1), (4, 2))),
+            ("cancelled", ((1, 3), (5, 1))),
+            ("refunded", ((0, 2), (2, 1), (5, 2))),
         )
         created_at = datetime.now(UTC)
 

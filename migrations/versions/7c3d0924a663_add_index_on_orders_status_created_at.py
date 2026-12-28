@@ -1,6 +1,5 @@
 """add index on orders(status, created_at)."""
 from alembic import op
-import sqlalchemy as sa
 
 revision = '7c3d0924a663'
 down_revision = 'd9f6699fcb2f'

@@ -1,6 +1,6 @@
 """add booth table."""
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = '95269a8eee8b'
 down_revision = 'ffd8424f91ef'

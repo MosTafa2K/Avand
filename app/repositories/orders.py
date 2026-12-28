@@ -6,6 +6,7 @@ from sqlalchemy.orm import selectinload
 
 from app.models.order import Order, OrderItem
 from app.models.product import Product
+from app.repositories.common import contains
 
 
 class OrderRepository:
@@ -28,7 +29,7 @@ class OrderRepository:
         conditions = [Order.user_id == user_id]
 
         if product_search:
-            conditions.append(Product.name.ilike(f"%{product_search}%"))
+            conditions.append(contains(Product.name, product_search))
             query = query.join(OrderItem, OrderItem.order_id == Order.id).join(
                 Product, Product.id == OrderItem.product_id
             )

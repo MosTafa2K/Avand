@@ -1,8 +1,7 @@
 """set real cities for demo booths."""
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "a14f7c2b9e10"
 down_revision = "8d0d960da81d"

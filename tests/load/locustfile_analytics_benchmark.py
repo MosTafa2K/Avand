@@ -58,7 +58,14 @@ def _order_writer(host: str, token: str, product_ids: list[str], interval: float
             body = {"items": [{"product_id": random.choice(product_ids), "quantity": 1}]}
             try:
                 response = client.post(f"{API}/orders", json=body, headers=headers)
-                if response.status_code == 201:
+                if response.status_code != 201:
+                    continue
+                payment = client.post(f"{API}/orders/{response.json()['id']}/pay", headers=headers)
+                if payment.status_code != 200:
+                    continue
+                reference = payment.json()["reference"]
+                done = client.post(f"{API}/payments/fake/{reference}/complete")
+                if done.status_code == 200:
                     state["orders_placed"] += 1
             except httpx.HTTPError:
                 pass

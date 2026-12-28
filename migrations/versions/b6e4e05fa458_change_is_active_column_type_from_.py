@@ -1,6 +1,6 @@
 """change is_active column type from String to Boolean."""
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = 'b6e4e05fa458'
 down_revision = '95269a8eee8b'

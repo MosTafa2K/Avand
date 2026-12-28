@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import invalidate_catalog_changes
+from app.models.booth import Booth
 from app.models.category import Category
 from app.models.order import OrderItem
 from app.models.product import Product
@@ -36,8 +37,10 @@ class ProductService:
             raise PermissionError("Booth not found or You do not own it")
         if await self.products.get_by_booth_and_name(booth_id, data.name):
             raise ConflictError("A product with this name is already exists in this booth")
-        category = await self.session.get(Category, data.category_id)
-        if data.category_id is not None and category is None:
+        if (
+            data.category_id is not None
+            and await self.session.get(Category, data.category_id) is None
+        ):
             raise ValueError("Category not found")
         product = Product(
             booth_id=booth_id,
@@ -60,7 +63,29 @@ class ProductService:
         product = await self.products.get(product_id)
         if product is None or not product.is_active:
             return None
-        return product
+        booth = await self.session.get(Booth, product.booth_id)
+        return product if booth and booth.is_active else None
+
+    async def _lock(self, product_id: UUID) -> Product | None:
+        return await self.session.scalar(
+            select(Product)
+            .where(Product.id == product_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+    async def adjust_stock(self, product_id: UUID, user_id: UUID, delta: int):
+        """Add to or remove from stock without overwriting concurrent orders."""
+        product = await self._lock(product_id)
+        if product is None:
+            return None
+        if not await self._check_ownership(product.booth_id, user_id):
+            raise PermissionError("Booth not found or You do not own it")
+        if product.stock + delta < 0:
+            raise ConflictError("Stock cannot become negative")
+        product.stock += delta
+        await self.session.commit()
+        return await self.products.get(product_id)
 
     async def products_list(
         self,
@@ -101,7 +126,7 @@ class ProductService:
         )
 
     async def update(self, product_id: UUID, user_id: UUID, data: ProductUpdate):
-        product = await self.products.get(product_id)
+        product = await self._lock(product_id)
         if product is None:
             return None
         if not await self._check_ownership(product.booth_id, user_id):
@@ -127,7 +152,7 @@ class ProductService:
         return await self.products.get(product.id)
 
     async def delete(self, product_id: UUID, user_id: UUID):
-        product = await self.products.get(product_id)
+        product = await self._lock(product_id)
         if product is None:
             return None
         if not await self._check_ownership(product.booth_id, user_id):
